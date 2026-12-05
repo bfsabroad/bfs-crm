@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Approve login — BFS CRM</title>
+<link rel="icon" href="assets/bfs-logo.png">
+<link rel="stylesheet" href="css/crm.css?v=28">
+</head>
+<body>
+<!-- ইমেইলের "Yes, it was me — approve" বাটন এই পাতায় আসে। লগইন ছাড়াই কাজ করে, লিংকের গোপন token দিয়ে। -->
+<div class="login"><div class="card" id="box"><img src="assets/bfs-logo.png" alt=""><span class="kicker">BFS CRM</span><h1>Approving…</h1><p class="muted">Please wait a moment.</p></div></div>
+<script src="js/config.js?v=28"></script>
+<script>
+(async () => {
+  const box = document.getElementById("box"), C = window.CRM_CONFIG || {};
+  const t = new URLSearchParams(location.search).get("t") || "";
+  history.replaceState(null, "", location.pathname);           // token ঠিকানা থেকে সরানো
+  const show = (h, p) => { box.querySelector("h1").textContent = h; box.querySelector("p").textContent = p; };
+  if (!/^[0-9a-f]{48}$/.test(t)) return show("Link not valid", "Open the newest email and press the button again.");
+  if (!C.supabaseUrl) return show("Demo mode", "This works only on the real CRM.");
+  try {
+    const r = await fetch(C.supabaseUrl + "/rest/v1/rpc/device_approve", { method: "POST", headers: { "Content-Type": "application/json", apikey: C.supabaseKey, Authorization: "Bearer " + C.supabaseKey }, body: JSON.stringify({ p_link: t }) });
+    const d = await r.json();
+    if (r.ok && d && d.ok) show("Approved ✓", `Thanks${d.name ? ", " + d.name : ""}. Go back to the device where you logged in — it will open by itself in a few seconds.`);
+    else show("Link expired or already used", "Log in again on that device and use the newest email. Links work for 15 minutes.");
+  } catch (e) { show("Connection problem", "Check the internet and press the button in the email again."); }
+})();
+</script>
+</body>
+</html>
