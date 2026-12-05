@@ -14,7 +14,7 @@ function uniForm(row) {
     intro: row ? "" : '<p class="muted mini">First choose the country (add a new country with “Add country” if it is not in the list). Malaysian universities also appear on the website.</p>',
     fields: [{ k: "country", label: "Country", type: "select", options: cs, required: true }, { k: "name", label: "University name", required: true, full: true }, { k: "city", label: "City / campus" },
       { k: "type", label: "Type", type: "select", options: [["private", "Private"], ["public", "Public"]], def: "private" },
-      { k: "emgs_rm", label: "EMGS / visa fee (RM)", type: "number", showIf: (v) => v.country === "Malaysia", hint: "From the university's official website" },
+      { k: "emgs_rm", label: "EMGS / visa fee (RM)", type: "number", showIf: (v) => v.country === "Malaysia" && S.is("admin"), hint: "From the university's official website · only the Admin can change it" },
       { k: "url", label: "Official website (fee page)", type: "url", full: true, ph: "https://…" }, { k: "about", label: "Short description (shown on the website)", type: "textarea", showIf: (v) => v.country === "Malaysia" }],
     onSave: async (d) => {
       if (d.url && !safe(d.url)) throw new Error("The link must start with https://");
@@ -22,11 +22,12 @@ function uniForm(row) {
       if (!row && S.allUnis().some((u) => u.name.trim().toLowerCase() === d.name.trim().toLowerCase())) throw new Error("This university is already in the list");
       const { emgs_rm, ...u } = d;
       if (row) c.unis = c.unis.map((x) => (x.id === row.id || x.name === row.name ? { ...x, ...u, id } : x)); else c.unis.push({ ...u, id });
-      if (+emgs_rm > 0) c.fees[id] = +emgs_rm; else delete c.fees[id];
+      if (S.is("admin")) { if (+emgs_rm > 0) c.fees[id] = +emgs_rm; else delete c.fees[id]; }   // EMGS ফি শুধু Admin বদলায়
       await S.saveCatalog(c, (row ? "university edited: " : "university added: ") + d.name);
     } });
 }
 function feeForm(u) {
+  if (!S.is("admin")) return toast("Only the Admin can change the EMGS fee", "bad");
   const e = S.emgsOf(u.name) || {};
   formModal({ title: "EMGS / visa fee — " + u.name, values: { rm: e.rm },
     intro: `<p class="muted mini">The fee you save here is shown on the website and in the student portal, and the daily automatic update will not change it. Leave it empty to go back to the website's own figure.</p>`,
@@ -81,7 +82,7 @@ CRM.views.unis = (root) => {
     <div class="ph-act">${boss ? `<button class="btn btn-line" data-act="addC">${ic("plus")} Add country</button><button class="btn btn-primary" data-act="addU">${ic("plus")} Add university</button>` : ""}</div></div>
     ${CRM.ui.guide("unis", ["অফিস যেসব university নিয়ে কাজ করে তার তালিকা। Student বা Application-এর ফর্মে দেশ বাছলে এখান থেকেই university বাছাই হয়।",
       "<b>এখানে যা থাকে website-ও তাই দেখায়:</b> মালয়েশিয়ার university, programme আর EMGS ফি এখানে বদলালে website-এর university পেজ, খরচ ক্যালকুলেটর আর student portal-এ সেটাই দেখায়।",
-      boss ? "EMGS ফি বদলাতে ফি-র পাশের ✏️; programme যোগ করতে <b>Programmes</b>; নতুন university-তে আগে দেশ বাছতে হয় (দেশ না থাকলে <b>Add country</b>)।" : "নতুন university, programme বা ফি বদলাতে Manager/Operation/Senior-কে বলুন।",
+      boss ? (S.is("admin") ? "EMGS ফি বদলাতে ফি-র পাশের ✏️ (শুধু Admin); " : "EMGS ফি শুধু Admin বদলাতে পারেন; ") + "programme যোগ করতে <b>Programmes</b>; নতুন university-তে আগে দেশ বাছতে হয় (দেশ না থাকলে <b>Add country</b>)।" : "নতুন university বা programme-এর জন্য Manager/Operation/Senior-কে বলুন; EMGS ফি শুধু Admin বদলান।",
       "ফি-র পাশে লেখা: <b>office</b> = অফিসের বসানো, <b>live</b> = ইউনিভার্সিটির সাইট থেকে অটো, <b>approx.</b> = এখনো যাচাই হয়নি।"])}
     <div class="filters"><div class="searchbox">${ic("search")}<input id="q" placeholder="Search university or city…" value="${esc(UF.q)}"></div>
       <select data-ch="c"><option value="">All countries</option>${opts(countries, UF.country)}</select></div>
@@ -92,7 +93,7 @@ CRM.views.unis = (root) => {
     { label: "University", get: (u) => `<b>${esc(u.name)}</b><small>${esc(u.city || "")}${u.custom ? " · added in CRM" : ""}</small>` },
     { label: "Country", get: (u) => esc(u.country) },
     { label: "EMGS / visa fee", get: (u) => { if (u.country !== "Malaysia") return '<span class="muted">—</span>'; const e = S.emgsOf(u.name) || {}, link = safe(e.url);
-      return `<b>${rm(e.rm)}</b> ${e.crm ? pill("office", "blue") : e.live ? pill("live " + (typeof e.live === "string" ? e.live : ""), "green") : e.approx ? pill("approx.", "amber") : ""}${e.inFee ? ` ${pill("in tuition", "")}` : ""}${boss ? ` <button class="btn-link" data-act="fee" data-id="${esc(u.id)}" title="Edit fee">✏️</button>` : ""}<small>${esc(e.src || "")}${link ? ` · <a href="${esc(link)}" target="_blank" rel="noopener">source ↗</a>` : ""}</small>`; } },
+      return `<b>${rm(e.rm)}</b> ${e.crm ? pill("office", "blue") : e.live ? pill("live " + (typeof e.live === "string" ? e.live : ""), "green") : e.approx ? pill("approx.", "amber") : ""}${e.inFee ? ` ${pill("in tuition", "")}` : ""}${S.is("admin") ? ` <button class="btn-link" data-act="fee" data-id="${esc(u.id)}" title="Edit fee">✏️</button>` : ""}<small>${esc(e.src || "")}${link ? ` · <a href="${esc(link)}" target="_blank" rel="noopener">source ↗</a>` : ""}</small>`; } },
     { label: "Programmes", cls: "nowrap", get: (u) => `<button class="btn btn-line sm" data-act="progs" data-id="${esc(u.id)}">${u.programs || 0} · ${boss ? "Add / view" : "View"}</button>` },
     { label: "Our students", cls: "right", get: (u) => count(u) || "—" },
     { label: "", cls: "right nowrap", get: (u) => (u.custom && boss ? `<button class="btn btn-line sm" data-act="editU" data-id="${esc(u.id)}">${ic("edit")}</button><button class="btn btn-line sm" data-act="rmU" data-id="${esc(u.id)}">${ic("trash")}</button>` : u.custom ? "" : '<span class="muted mini">from website</span>') },
@@ -103,7 +104,7 @@ CRM.views.unis = (root) => {
     "ch:c": (el) => { UF.country = el.value; draw(); },
     addU: () => uniForm(), addC: countryForm, fee: (el) => feeForm(uni(el)), progs: (el) => progModal(uni(el)),
     editU: (el) => { const u = uni(el), c = S.catalog().unis.find((x) => (x.id || window.BFSCAT.slug(x.name)) === u.id) || {}; uniForm({ ...c, id: u.id, emgs_rm: S.catalog().fees[u.id] || c.emgs_rm }); },
-    rmU: async (el) => { const u = uni(el); if (!(await confirmBox(`Remove “${u.name}” and its programmes from the list? Students keep their data.`, "Remove"))) return; const c = S.catalog(); c.unis = c.unis.filter((x) => (x.id || window.BFSCAT.slug(x.name)) !== u.id); delete c.fees[u.id]; delete c.progs[u.id]; try { await S.saveCatalog(c, "university removed: " + u.name); rerender(); } catch (ex) { toast(ex.message, "bad"); } },
+    rmU: async (el) => { const u = uni(el); if (!(await confirmBox(`Remove “${u.name}” and its programmes from the list? Students keep their data.`, "Remove"))) return; const c = S.catalog(); c.unis = c.unis.filter((x) => (x.id || window.BFSCAT.slug(x.name)) !== u.id); if (S.is("admin")) delete c.fees[u.id]; delete c.progs[u.id]; try { await S.saveCatalog(c, "university removed: " + u.name); rerender(); } catch (ex) { toast(ex.message, "bad"); } },
     rmC: async (el) => { const n = el.dataset.c, c = S.catalog(); if (c.unis.some((u) => u.country === n)) return toast("Remove that country's universities first", "bad"); c.countries = c.countries.filter((x) => x !== n); try { await S.saveCatalog(c, "country removed: " + n); rerender(); } catch (ex) { toast(ex.message, "bad"); } },
   });
 };
