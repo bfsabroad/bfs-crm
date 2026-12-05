@@ -18,6 +18,7 @@ const CONFIG = {
   emgsDefault: 2500,                // যে ইউনিভার্সিটির EMGS/ভিসা ফি জানা নেই — আনুমানিক (RM)
   livingMonthly: 1370,              // থাকা-খাওয়া প্রতি মাসে আনুমানিক (RM)
   sheetUrl: "https://script.google.com/macros/s/AKfycbxAFMppru_1--2JpnnbY1Y6Y5-0KRbzcoQtt2EymQ55Sr2Fiokip210KdA4L3IAWFj7lA/exec",                     // google-sheet-script.txt দেখুন
+  emgsLiveUrl: "https://bfsabroad.com/data/emgs-live.json",   // লাইভ EMGS ফি — GitHub প্রতিদিন ইউনিভার্সিটির সাইট থেকে পড়ে রাখে (.github/emgs-live.mjs)
   tawkId: "",                       // Tawk.to ফ্রি লাইভ চ্যাট — "propertyId/widgetId" বসালে কাউন্সেলর সাইটেই চ্যাট করতে পারবেন
   facebook: "",
 };
@@ -447,7 +448,7 @@ const WEB_SRC = {
 };
 UNIVERSITIES.forEach((u) => { if (!u.programs && WEB_PROGRAMS[u.id]) { u.programs = WEB_PROGRAMS[u.id]; u.feeNote = WEB_SRC[u.id] || WEB_NOTE; u.webFee = !WEB_SRC[u.id]; } });
 (UNIVERSITIES.find((u) => u.id === "genovasi") || {}).highlights?.push({ bn: "খেয়াল করুন: Foundation ও Diploma বাংলাদেশি স্টুডেন্টদের জন্য খোলা নাও থাকতে পারে", en: "Note: Foundation & Diploma may not be open to Bangladeshi students" });
-/* লাইভ EMGS: Google Apps Script প্রতিদিন ইউনিভার্সিটির ওয়েবসাইট থেকে ফি পড়ে রাখে (google-sheet-script.txt দেখুন)।
+/* লাইভ EMGS: GitHub Actions (আগে Google Apps Script) প্রতিদিন ইউনিভার্সিটির ওয়েবসাইট থেকে ফি পড়ে রাখে (google-sheet-script.txt দেখুন)।
    সাইট খুললে সেই লেটেস্ট সংখ্যা এনে এখানকার সংখ্যার জায়গায় বসায়; না পেলে নিচের/উপরের সংখ্যাই দেখায়। */
 const EMGS_LIVE_KEY = "bfs_emgs_live";
 function applyLiveEmgs(d) {

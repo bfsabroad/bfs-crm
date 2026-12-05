@@ -213,13 +213,14 @@ function emgsOf(name) {
   if (e) return { uni: u.name, id: u.id, rm: e.rm, inFee: !!e.inFee, live: e.live || null, crm: !!e.crm, url: e.url || null, src: e.src ? e.src.en : "" };
   return def ? { uni: u.name, id: u.id, rm: def, approx: true, src: "Estimate — this university's fee is not set yet" } : { uni: u.name, id: u.id, rm: null };
 }
-/* website-এর মতোই: Google Sheet-এর লাইভ EMGS ফি দিনে কয়েকবার আনে (CRM-এ লেখা ফি থাকলে সেটাই থাকে) */
+/* website-এর মতোই: GitHub-এর লাইভ EMGS ফি (data/emgs-live.json) দিনে কয়েকবার আনে (CRM-এ লেখা ফি থাকলে সেটাই থাকে) */
 function refreshEmgs() {
   try {
-    if (typeof applyLiveEmgs !== "function" || typeof CONFIG === "undefined" || !CONFIG.sheetUrl) return;
+    const url = typeof CONFIG === "undefined" ? "" : CONFIG.emgsLiveUrl || (CONFIG.sheetUrl ? CONFIG.sheetUrl + "?action=emgs" : "");
+    if (typeof applyLiveEmgs !== "function" || !url) return;
     let c = null; try { c = JSON.parse(localStorage.getItem(EMGS_LIVE_KEY) || "null"); } catch (e) {}
     if (c && Date.now() - c.at < 6 * 3600e3) return;
-    fetch(CONFIG.sheetUrl + "?action=emgs").then((r) => r.json()).then((d) => {
+    fetch(url, { cache: "no-cache" }).then((r) => r.json()).then((d) => {
       if (!d || !d.emgs) return;
       try { localStorage.setItem(EMGS_LIVE_KEY, JSON.stringify({ at: Date.now(), d: d.emgs })); } catch (e) {}
       if (applyLiveEmgs(d.emgs)) { useCat(); window.dispatchEvent(new Event("crm:render")); }
