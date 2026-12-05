@@ -6,8 +6,8 @@
    (anon key গোপন না — সুরক্ষা আসে supabase/schema.sql-এর Row Level Security থেকে)
    ========================================================= */
 window.CRM_CONFIG = {
-  supabaseUrl: "https://fluapiazsxexpogpqffw.supabase.co",      // যেমন "https://abcdxyz.supabase.co"
-  supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsdWFwaWF6c3hleHBvZ3BxZmZ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MjY2MzIsImV4cCI6MjExMDQwMjYzMn0.IOQR7AxpX7hiEiihZ06sGOa9rGthB2-sqWBroMjHCMY",      // Project Settings → API → "anon public" key
+  supabaseUrl: "https://lndlzrbdmdmfrbrcorvi.supabase.co",      // যেমন "https://abcdxyz.supabase.co"
+  supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxuZGx6cmJkbWRtZnJicmNvcnZpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0NTkxNjgsImV4cCI6MjExMjAzNTE2OH0.VmNGLI8djdEqrSTQGs3lwu5n0WTRXFvO36FNl4uhH-g",      // Project Settings → API → "anon public" key
   loginDomain: "staff.bfscrm.app",   // Login ID-র পেছনে ভেতরে ভেতরে এটা বসে (যেমন rakib → rakib@staff.bfscrm.app)। চালুর পর বদলাবেন না
   defaultPassword: "12345678",       // নতুন কর্মীর প্রথম পাসওয়ার্ড। প্রথম login-এ CRM নিজের পাসওয়ার্ড বসাতে বাধ্য করে। খালি ("") রাখলে প্রত্যেকের আলাদা random পাসওয়ার্ড হয়
   storeKey: "bfscrm5:",              // DEMO ডেটার নাম (ব্রাউজারে) — বদলানোর দরকার নেই
