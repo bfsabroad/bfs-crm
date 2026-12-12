@@ -5,10 +5,10 @@
 
 const CONFIG = {
   brand: "Bright Future by Sam",
-  chatWhatsapp: "8801884098203",                    // লাইভ চ্যাট ও বুকিং এই নাম্বারে যাবে (আপাতত)
-  officeWhatsapp: ["8801712344868", "8801341084428"],
-  phoneDisplay: ["+880 1712-344868", "+880 1341-084428"],
-  chatDisplay: "+880 1884-098203",
+  chatWhatsapp: "8801340-110000",                    // লাইভ চ্যাট ও বুকিং এই নাম্বারে যাবে (আপাতত)
+  officeWhatsapp: ["8801712344868", "8801712-340770"],
+  phoneDisplay: ["+880 1712-344868", "+880 1712-340770"],
+  chatDisplay: "+880 1340-110000",
   address: { bn: "হাউস নং ৫৬, সেক্টর ১৩, গরীবে নেওয়াজ এভিনিউ (জমজম টাওয়ার মোড়), উত্তরা, ঢাকা",
              en: "House 56, Sector 13, Gareeb-E-Newaz Ave (Zam Zam Tower mor), Uttara, Dhaka" },
   mapQuery: "Zam Zam Tower, Gareeb-E-Newaz Ave, Sector 13, Uttara, Dhaka",
