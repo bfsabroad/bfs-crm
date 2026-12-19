@@ -27,11 +27,13 @@ const NAV = [
 const PARENT = { student: "students", batch: "ielts" };
 
 function loginView(msg = "") {
-  document.body.classList.remove("nav-open");
+  document.body.classList.remove("nav-open", "has-bnav"); const bn = document.getElementById("bnav"); if (bn) bn.remove();
   app.innerHTML = `<div class="login"><div class="card"><img src="assets/bfs-logo.png" alt=""><span class="kicker">Staff only</span><h1>${esc(C.orgName || "BFS")} CRM</h1>
     <p class="muted">Log in with the ID and password given to you by the office.</p><form id="lf"><label class="fld"><span>Login ID</span><input id="le" required autocomplete="username" autocapitalize="none" placeholder="your ID or email"></label><label class="fld"><span>Password</span><input type="password" id="lp" required autocomplete="current-password"></label><label class="fld" id="lcw" hidden><span>6-digit code from your authenticator app</span><input id="lc" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label><p class="err">${esc(msg)}</p><button class="btn btn-primary">Log in</button><p class="muted mini" style="text-align:center;margin:0"><a href="#" id="forgot">Forgot your password?</a> — get a reset email or an SMS code.</p></form>
     ${S.LIVE ? "" : '<p class="muted mini" style="margin-top:12px">Demo mode — sample data saved only in this browser.</p>'}
+    ${window.BFS_APP && !document.documentElement.classList.contains("is-app") && /android|iphone|ipad|mobile/i.test(navigator.userAgent) ? '<p class="mini" style="text-align:center;margin:12px 0 0"><a href="#" id="appInstall">📲 ফোনে অ্যাপ হিসেবে চালান</a></p>' : ""}
   </div></div>`;
+  const ai = $("#appInstall", app); if (ai) ai.onclick = (e) => { e.preventDefault(); window.BFS_APP.show(); };
   const fg = $("#forgot", app); if (fg) fg.onclick = (e) => { e.preventDefault(); forgotPw(); };
   const f = $("#lf", app);
   if (f) f.onsubmit = async (e) => { e.preventDefault(); const b = f.querySelector("button"); b.disabled = true; try { if (!$("#lcw", app).hidden) await S.mfaLogin($("#lc", app).value.trim()); else await S.login($("#le", app).value.trim(), $("#lp", app).value); if (!location.hash || location.hash === "#/") location.hash = "#/dashboard"; start(); } catch (ex) { if (ex.verify) return verifyView(ex.verify); if (ex.mfa) { $("#lcw", app).hidden = false; $("#lc", app).focus(); } $(".err", app).textContent = ex.message; b.disabled = false; } };
@@ -124,6 +126,15 @@ function addGuide(page, route, args) {
   const box = document.createElement("div"); box.innerHTML = CRM.ui.guide(route, GUIDES[route]);
   const ph = page.querySelector(".ph"); if (ph) ph.after(box.firstElementChild); else page.prepend(box.firstElementChild);
 }
+/* ফোনে অ্যাপের মতো নিচের মেনু: Home, Students, Progress, Reminders, সব মেনু (শুধু ছোট পর্দায় দেখা যায়) */
+function bottomNav(cur, n) {
+  let b = $("#bnav"); if (!b) { b = document.createElement("nav"); b.id = "bnav"; b.className = "bnav"; document.body.appendChild(b); document.body.classList.add("has-bnav"); }
+  const ok = (k) => { const it = NAV.find((x) => x[0] === k); return it && it[3](); };
+  const items = [["dashboard", "Home", "home"], ok("students") ? ["students", "Students", "users"] : ["tasks", "Tasks", "check"], ["progress", "Progress", "edit"], ["reminders", "Reminders", "bell"]];
+  b.innerHTML = items.map(([k, l, i]) => `<a href="#/${k}" class="${k === cur ? "on" : ""}">${ic(i)}<span>${l}</span>${k === "reminders" && n ? `<em>${n > 99 ? "99+" : n}</em>` : ""}</a>`).join("")
+    + `<button type="button" id="bnMore" class="${items.some((x) => x[0] === cur) ? "" : "on"}">${ic("menu")}<span>সব মেনু</span></button>`;
+  $("#bnMore").onclick = () => document.body.classList.toggle("nav-open");
+}
 let autoEmgs = false;
 function render() {
   if (!S.me) return S.pendingVerify ? verifyView(S.pendingVerify) : loginView();
@@ -136,6 +147,7 @@ function render() {
   const rems = CRM.reminders(), n = rems.length, bell = $("#bellN");
   bell.hidden = !n; bell.textContent = n > 99 ? "99+" : n;
   $("#nav").innerHTML = NAV.filter((x) => x[3]()).map(([k, l, i]) => `<a class="nav ${k === (PARENT[route] || route) ? "on" : ""}" href="#/${k}">${ic(i)} ${l}${k === "reminders" && n ? `<span class="cnt">${n}</span>` : ""}${k === "chat" && CRM.chatUnread && CRM.chatUnread() ? `<span class="cnt">${CRM.chatUnread()}</span>` : ""}</a>`).join("");
+  bottomNav(PARENT[route] || route, n);
   const al = $("#alerts"); if (al && CRM.alertBar) al.innerHTML = CRM.alertBar();
   const old = $("#page"), page = old.cloneNode(false);   // নতুন element → আগের পেজের click handler থাকে না
   old.replaceWith(page);
