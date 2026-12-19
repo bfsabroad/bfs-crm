@@ -3,8 +3,8 @@
 const CRM = window.CRM, { ymd, today, addDays } = CRM.ui;
 const CFG = window.CRM_CONFIG || {};
 const LIVE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const TABLES = ["profiles", "students", "notes", "applications", "visas", "documents", "invoices", "payments", "expenses", "batches", "enrollments", "attendance", "mocks", "batch_posts", "tasks", "activity", "chats", "payroll", "pay_records"];
-const OPTIONAL = ["chats", "payroll", "pay_records"];   // update-v1.2.sql চালানোর আগে এগুলো database-এ থাকে না — তখন খালি ধরে নেয়
+const TABLES = ["profiles", "students", "notes", "applications", "visas", "documents", "invoices", "payments", "expenses", "batches", "enrollments", "attendance", "mocks", "batch_posts", "tasks", "activity", "chats", "payroll", "pay_records", "daily_progress"];
+const OPTIONAL = ["chats", "payroll", "pay_records", "daily_progress"];   // update-v1.2.sql চালানোর আগে এগুলো database-এ থাকে না — তখন খালি ধরে নেয়
 const cache = {}; TABLES.forEach((t) => (cache[t] = []));
 let me = null, sb = null;
 
@@ -92,7 +92,7 @@ const PERM_LIST = [
   ["delete", "Delete students permanently", ""],
 ];
 const DEF_PERMS = {
-  students_all: ["manager", "operation", "senior"], students_own: ["manager", "operation", "senior", "counsellor", "moderator"], students_view: ["manager", "operation", "senior", "counsellor", "moderator"], admission: ["manager", "operation", "senior", "counsellor"],
+  students_all: ["manager", "operation", "senior"], students_own: ["manager", "operation", "senior", "counsellor", "moderator"], students_view: ["manager", "operation", "senior", "counsellor", "moderator", "developer"], admission: ["manager", "operation", "senior", "counsellor"],
   docs: ["manager", "operation", "senior", "counsellor"], docs_verify: ["manager", "operation", "senior"], ielts_manage: ["manager"], finance: ["manager", "accounts"],
   tasks_all: ["manager", "operation", "senior"], reports: ["manager", "operation", "senior", "accounts", "developer"], export: ["manager"], logs: ["manager", "developer"],
   lead_pool: ["counsellor", "senior"], team: [], catalog: ["manager", "operation", "senior", "developer"], emgs_ctl: ["manager", "operation"], delete: [],
@@ -106,8 +106,8 @@ const onTeam = (s) => !!s && (s.counsellor_id === me.id || (s.team_ids || []).in
 const ownStu = (s) => !!s && (onTeam(s) || s.created_by === me.id);
 const seeStu = (sid) => stuAccess(sid) || perm("students_view");        // শুধু দেখা (বদলানো নয়)
 const stuAccess = (sid) => perm("students_all") || (perm("students_own") && ownStu(raw("students", sid)));
-/* ফোন নাম্বার: শুধু নিজের (assign করা) student-এর। সবার নাম্বার দেখেন শুধু CEO/Admin, Manager, Operation */
-const canContact = (s) => !!s && (ownStu(s) || is("admin", "manager", "operation"));   // নাম্বার: নিজের student, অথবা CEO/Admin, Manager, Operation
+/* ফোন নাম্বার: শুধু নিজের (assign করা) student-এর। সবার নাম্বার দেখেন CEO/Admin, Manager, Operation আর Developer (v1.8) */
+const canContact = (s) => !!s && (ownStu(s) || is("admin", "manager", "operation", "developer"));
 const phoneOf = (s) => (canContact(s) ? s.phone || null : null);
 const docAccess = (sid) => { const s = raw("students", sid); return perm("docs") && (perm("students_all") || onTeam(s)); };
 const teachesBatch = (bid) => { const b = raw("batches", bid); return !!b && b.teacher_id === me.id; };
@@ -128,6 +128,7 @@ function visible(t, r) {
     case "chats": return perm("live_chat") || perm("students_all") || (r.claimed || []).includes(me.id);
     case "payroll": return perm("payroll") || r.id === me.id;
     case "pay_records": return perm("payroll") || r.staff_id === me.id;
+    case "daily_progress": return is("admin") || r.created_by === me.id;   // v1.8: নিজেরটা নিজে, সবারটা শুধু CEO/Admin
     default: return true;
   }
 }
@@ -160,6 +161,7 @@ const can = {
   users: () => perm("team"),
   roles: () => is("admin"),
   logs: () => perm("logs"),
+  progressAll: () => is("admin"),
 };
 const cleanPerms = (p) => Object.fromEntries(PERM_LIST.map(([k]) => [k, (Array.isArray(p && p[k]) ? p[k] : DEF_PERMS[k]).filter((r) => r !== "admin" && ROLES[r])]));
 /* সংবেদনশীল কাজের আগে Admin-এর পাসওয়ার্ড আবার মিলিয়ে নেওয়া */

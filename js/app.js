@@ -7,7 +7,7 @@ const app = document.getElementById("app"), C = window.CRM_CONFIG || {};
 const NAV = [
   ["dashboard", "Dashboard", "home", () => true],
   ["team", "Team work", "chart", () => S.can.teamWatch()],
-  ["students", "Students & Leads", "users", () => S.can.students()],
+  ["students", "Students & Leads", "users", () => S.can.students() || S.perm("students_view")],
   ["chat", "Live chat (website)", "phone", () => S.can.liveChat()],
   ["unis", "Universities & EMGS", "globe", () => S.can.students() || S.can.admission()],
   ["learn", "Course finder & learning", "book", () => S.can.students() || S.can.admission()],
@@ -17,6 +17,7 @@ const NAV = [
   ["documents", "Documents", "folder", () => S.can.admission()],
   ["ielts", "IELTS Centre", "book", () => S.can.ielts()],
   ["tasks", "Tasks", "check", () => true],
+  ["progress", "Daily progress", "edit", () => true],
   ["finance", "Finance", "coin", () => S.can.finance()],
   ["reports", "Reports", "chart", () => S.can.reports()],
   ["reminders", "Reminders", "bell", () => true],
@@ -89,7 +90,7 @@ function shell() {
       <nav id="nav"></nav><div class="foot">${S.LIVE ? "Live · secured by role" : "Demo mode"}<br>v1.2 · Nov 2026</div></aside>
     <div class="main">${S.LIVE ? "" : '<div class="demo-bar">DEMO MODE — sample data saved only in this browser. See SETUP-GUIDE.txt to connect the real database.</div>'}
       <header class="top"><button class="burger" id="burger" aria-label="Menu">${ic("menu")}</button>
-        ${S.can.students() || S.can.finance() ? `<div class="gsearch">${ic("search")}<input id="gs" placeholder="Search student by name, phone, ID…" autocomplete="off"><div class="gres" id="gres" hidden></div></div>` : ""}
+        ${S.can.students() || S.perm("students_view") || S.can.finance() ? `<div class="gsearch">${ic("search")}<input id="gs" placeholder="Search student by name, phone, ID…" autocomplete="off"><div class="gres" id="gres" hidden></div></div>` : ""}
         <div class="top-r">${S.LIVE ? `<button class="btn btn-line sm" id="sync" title="Load the latest data">↻ Refresh</button>` : ""}<a class="bell" href="#/reminders" aria-label="Reminders">${ic("bell")}<i id="bellN" hidden></i></a>
           <a class="who" href="#/settings/account">${av(me.name, "", me.photo)}<span><b>${esc(me.name)}</b><small>${esc(S.ROLES[me.role] || me.role)}</small></span></a><button class="btn btn-line sm" id="out" title="Log out">${ic("out")}</button></div></header>
       <div id="alerts"></div><main class="page" id="page"></main></div></div>`;
