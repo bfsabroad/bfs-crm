@@ -87,6 +87,8 @@ CRM.views.learn = (root) => {
         <div class="lu-row"><span>Levels</span><b>${lv.map((x) => esc(lvName(x))).join(", ") || "—"}</b></div>
         <div class="lu-row"><span>EMGS / visa</span><b>${e.inFee ? "in the fee" : rm(e.rm)}${e.approx ? " (approx.)" : ""}</b></div>
         <div class="lu-row"><span>1st year total</span><b>${min != null ? `${rm(min)} – ${rm(max).replace("RM ", "")}` : "—"}</b></div>
+        ${(() => { const I = typeof UNI_INFO !== "undefined" && UNI_INFO[u.id]; if (!I) return ""; const r = (k, v) => v ? `<div class="lu-row lu-info"><span>${k}</span><b>${esc(v.bn || v.en || "")}</b></div>` : "";
+          return r("English", I.english) + r("Intake", I.intakes) + r("Entry", I.entry) + r("Other costs", I.extra) + `<p class="muted mini" style="margin:6px 0 0">Checked ${esc(I.checked)}${I.live ? ` · <a href="${esc(I.live)}" target="_blank" rel="noopener">Official site (live) ↗</a>` : ""}</p>`; })()}
         ${(src.highlights || []).length ? `<div class="chips" style="margin-top:8px">${src.highlights.map((h) => `<span class="pill">${esc(h.en || h.bn || "")}</span>`).join("")}</div>` : ""}
         <p style="margin:10px 0 0"><button type="button" class="btn btn-line sm" data-act="seeUni" data-v="${esc(u.id)}">${ic("search")} See programmes</button></p></div>`; }).join("")}</div>`;
   };

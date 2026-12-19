@@ -117,7 +117,7 @@ async function openEmgs(s) {
   window.open(EMGS_URL, "_blank", "noopener");
 }
 CRM.openEmgs = openEmgs;
-/* Student প্রোফাইলের EMGS কার্ড: সবাই দেখে; চেক / বদল শুধু নিজের counsellor */
+/* Student প্রোফাইলের EMGS কার্ড: দেখতে পারেন এমন যে কেউ চেক / বদল করতে পারেন (v1.7) */
 CRM.emgsCard = (s) => {
   if (!S.isMalay(s)) return "";
   const paid = S.emgsPaid(s), mine = S.can.emgsEdit(s), pct = s.emgs_percent;
@@ -127,14 +127,14 @@ CRM.emgsCard = (s) => {
       ["Last checked", s.emgs_checked ? fmtDT(s.emgs_checked) : ""]])}
     <p style="margin:10px 0 0;display:flex;gap:6px;flex-wrap:wrap">${s.passport_no ? `<button class="btn btn-gold sm" data-act="emgsOpen">EMGS official site ↗</button>` : ""}
       ${mine && paid && s.passport_no ? `<button class="btn btn-line sm" data-act="emgsCheck">↻ Update from EMGS</button>` : ""}${mine && paid ? `<button class="btn btn-line sm" data-act="emgsEdit">${ic("edit")} Write progress</button>` : ""}</p>
-    <p class="muted mini" style="margin:6px 0 0">${mine ? "You are this student's counsellor, so only you can update the EMGS progress." : "Only the student's own counsellor (" + esc(S.uname(s.counsellor_id)) + ") can update EMGS. You can open the official page to look."}</p></div>`;
+    <p class="muted mini" style="margin:6px 0 0">${mine ? "You can update the EMGS progress — your name is saved in the student's notes." : "You can open the official page to look."}</p></div>`;
 };
 const dlE = (pairs) => `<dl class="dl">${pairs.filter((p) => p[1] != null && p[1] !== "").map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
 CRM.emgsActs = (s) => ({
   emgsOpen: () => openEmgs(s),
   emgsCheck: async (el) => { el.disabled = true; el.textContent = "Checking…"; await runCheck([s]); rerender(); },
   emgsEdit: () => formModal({ title: "EMGS — " + s.name, values: { emgs_percent: s.emgs_percent, emgs_status: s.emgs_status }, fields: [{ k: "emgs_percent", label: "EMGS progress %", type: "number", min: 0, max: 100, step: 1 }, { k: "emgs_status", label: "Status (the student sees this)", ph: "e.g. Approval letter issued" }],
-    onSave: async (d) => { if (d.emgs_percent != null && (d.emgs_percent < 0 || d.emgs_percent > 100)) throw new Error("Progress must be 0–100"); await S.set("students", s.id, { ...d, emgs_found: true, emgs_checked: new Date().toISOString() }); S.log("emgs", "student", s.id, `${s.sid}: ${d.emgs_percent}% (manual)`); } }),
+    onSave: async (d) => { if (d.emgs_percent != null && (d.emgs_percent < 0 || d.emgs_percent > 100)) throw new Error("Progress must be 0–100"); await S.setEmgs(s.id, d.emgs_percent, d.emgs_status); S.log("emgs", "student", s.id, `${s.sid}: ${d.emgs_percent}% (manual)`); } }),
 });
 
 /* ---------- EMGS page: মালয়েশিয়ার সব student-এর EMGS অগ্রগতি ---------- */
@@ -154,7 +154,7 @@ CRM.views.emgs = (root) => {
     <div class="ph-act">${S.can.exportData() ? `<button class="btn btn-line" data-act="x">${ic("down")} Excel</button>` : ""}${due.length ? `<button class="btn btn-primary" data-act="checkAll">↻ Check my students on EMGS (${due.length})</button>` : ""}</div></div>
     ${CRM.ui.guide("emgs", ["এখানে মালয়েশিয়ার সব student-এর EMGS অগ্রগতি। EMGS ফি জমা হলে (Finance-এ “EMGS Fee” পুরো পরিশোধ, অথবা Visa ফাইলে “EMGS fee paid”) student এই তালিকায় আসে।",
       "% নিজে থেকে আসে: <b>প্রতিদিন সকাল ৮টায়</b> CRM (Supabase) নিজেই EMGS-এর “Track My Application” পেজে পাসপোর্ট নাম্বার + Bangladesh দিয়ে খুঁজে % এনে রাখে — কারো CRM খোলা না থাকলেও। Student সেটা portal আর website-এ বার আকারে দেখে। এখনই আনতে <b>Check all on EMGS</b> বা সারির <b>↻</b>।",
-      "<b>EMGS % শুধু student-এর নিজের counsellor</b> চেক বা বদলাতে পারেন। Admin, Manager, CEO বা অন্য counsellor শুধু দেখতে পারেন। “EMGS ↗” চাপলে পাসপোর্ট নাম্বার কপি হয়ে সরাসরি EMGS-এর অফিশিয়াল পেজ খোলে।",
+      "<b>EMGS %</b> — যে কর্মী student-কে দেখতে পান, তিনিই চেক বা বদলাতে পারেন; কে বদলালেন তা student-এর নোটে নাম সহ থাকে। “EMGS ↗” চাপলে পাসপোর্ট নাম্বার কপি হয়ে সরাসরি EMGS-এর অফিশিয়াল পেজ খোলে।",
       "“Not started / 0%” ট্যাবে কার EMGS এখনো শুরু হয়নি বা % ওঠেনি; পাসপোর্ট নাম্বার না থাকলে লাল লেখা আসে।",
       ctl ? "<b>Student দেখবে?</b> সুইচ বন্ধ করলে সেই student portal আর website-এ EMGS % দেখবে না — তার বদলে “আপনার EMGS প্রসেসিং চলছে, counsellor জানাবেন” দেখবে।" : "কোন student EMGS % দেখবে তা Admin / Manager / Operation Manager ঠিক করেন।",
       "EMGS-এর সাইট থেকে না এলে সারির ✏️ দিয়ে নিজে % আর অবস্থা লেখা যায়।"])}
@@ -178,8 +178,8 @@ CRM.views.emgs = (root) => {
     checkAll: async (el) => { el.disabled = true; el.textContent = "Checking… (may take a minute)"; await runCheck(due.map((x) => x.s)); rerender(); },
     one: async (el) => { el.disabled = true; await runCheck([st(el)]); rerender(); },
     open: (el) => openEmgs(st(el)),
-    man: (el) => { const s = st(el); if (!S.can.emgsEdit(s)) return toast("Only this student's own counsellor can change EMGS", "bad"); formModal({ title: "EMGS — " + s.name, values: { emgs_percent: s.emgs_percent, emgs_status: s.emgs_status }, fields: [{ k: "emgs_percent", label: "EMGS progress %", type: "number", min: 0, max: 100, step: 1 }, { k: "emgs_status", label: "Status (the student sees this)", ph: "e.g. Approval letter issued" }],
-      onSave: async (d) => { if (d.emgs_percent != null && (d.emgs_percent < 0 || d.emgs_percent > 100)) throw new Error("Progress must be 0–100"); await S.set("students", s.id, { ...d, emgs_found: true, emgs_checked: new Date().toISOString() }); S.log("emgs", "student", s.id, `${s.sid}: ${d.emgs_percent}% (manual)`); } }); },
+    man: (el) => { const s = st(el); if (!S.can.emgsEdit(s)) return toast("You can't see this student", "bad"); formModal({ title: "EMGS — " + s.name, values: { emgs_percent: s.emgs_percent, emgs_status: s.emgs_status }, fields: [{ k: "emgs_percent", label: "EMGS progress %", type: "number", min: 0, max: 100, step: 1 }, { k: "emgs_status", label: "Status (the student sees this)", ph: "e.g. Approval letter issued" }],
+      onSave: async (d) => { if (d.emgs_percent != null && (d.emgs_percent < 0 || d.emgs_percent > 100)) throw new Error("Progress must be 0–100"); await S.setEmgs(s.id, d.emgs_percent, d.emgs_status); S.log("emgs", "student", s.id, `${s.sid}: ${d.emgs_percent}% (manual)`); } }); },
     "ch:show": async (el) => { const s = st(el); try { await S.set("students", s.id, { emgs_show: el.checked }); S.log("emgs-show", "student", s.id, `${s.sid}: ${el.checked ? "shown" : "hidden"}`); rerender(); } catch (ex) { toast(ex.message, "bad"); } },
     x: () => exportXlsx("emgs-" + today(), rows().map((x) => ({ "Student ID": x.s.sid, Name: x.s.name, Passport: x.s.passport_no, University: x.s.pref_university, "Fee paid": x.paid ? "Yes" : "No", "EMGS %": x.s.emgs_percent, Status: x.s.emgs_status, "Last checked": x.s.emgs_checked, "Student sees": x.s.emgs_show !== false ? "Yes" : "No" }))),
   });

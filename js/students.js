@@ -238,7 +238,7 @@ CRM.views.student = (root, [id, tab = "overview"]) => {
         if (!S.can.assign() && d.counsellor_id !== s.counsellor_id && !(await confirmBox("You are transferring this student to another counsellor. You may lose access. Continue?"))) return false; if (d.counsellor_id !== s.counsellor_id) S.log("transfer", "student", s.id, `${s.sid} → ${S.uname(d.counsellor_id)}`); }
       if (!S.can.contact(s)) { delete d.phone; delete d.whatsapp; }       // নাম্বার দেখতে না পেলে বদলাতেও পারবেন না
       await S.set("students", s.id, d); S.log("update", "student", s.id, s.sid); } }),
-    fwd: () => formModal({ title: "Forward " + s.name + " to another counsellor", intro: `<p class="muted">Only the main counsellor (or a Manager) can do this. The new counsellor becomes the main counsellor; nobody else can take a student by themselves.</p>`,
+    fwd: () => formModal({ title: "Forward " + s.name + " to another counsellor", intro: `<p class="muted">Only the main counsellor, CEO/Admin, Manager, Operation Manager or Developer can do this. The new counsellor becomes the main counsellor; nobody else can take a student by themselves.</p>`,
       fields: [{ k: "to", label: "New main counsellor", type: "select", options: counsellors().filter(([id]) => id !== s.counsellor_id), required: true, full: true }, { k: "keep", label: s.counsellor_id === S.me.id ? "Keep me on this student's team too" : "Keep the current counsellor on the team too", type: "checkbox", full: true }],
       saveLabel: "Forward", onSave: async (d) => { await S.forward(s.id, d.to, d.keep); toast("Forwarded to " + S.uname(d.to), "ok"); } }),
     del: async () => {

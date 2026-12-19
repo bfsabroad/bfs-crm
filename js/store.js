@@ -85,7 +85,7 @@ const PERM_LIST = [
   ["lead_pool", "Gets new website leads automatically", "Website leads and online office bookings are shared out in turn, so everyone in these roles gets students"],
   ["team", "Team: add / edit staff, reset passwords", "Cannot touch the Admin account and cannot change role permissions"],
   ["catalog", "Edit universities, countries & EMGS fees", ""],
-  ["emgs_ctl", "Show / hide EMGS progress to students", "Only the student's own counsellor can check or change the EMGS progress itself"],
+  ["emgs_ctl", "Show / hide EMGS progress to students", "Anyone who can see a student can check or change the EMGS progress (their name is saved in the notes)"],
   ["team_watch", "See everyone's work & missed follow-ups", "Team work page, and an alert whenever anyone misses a follow-up"],
   ["live_chat", "Website live chat", "Gets website chat messages (and WhatsApp alerts) and can take the student"],
   ["payroll", "Salary & commission of all staff", "Set salary / commission and mark them paid. Everyone always sees their own pay"],
@@ -139,9 +139,9 @@ const can = {
   mine: (s) => ownStu(s),
   catalog: () => perm("catalog"),
   emgsCtl: () => perm("emgs_ctl"),
-  emgsEdit: (s) => !!s && s.counsellor_id === me.id,       // EMGS % শুধু ওই student-এর নিজের (main) counsellor বদলাতে/চেক করতে পারেন
+  emgsEdit: (s) => !!s && visible("students", s),   // v1.7: যে student-কে দেখতে পান, তিনিই EMGS আপডেট করতে পারেন (নোটে নাম থাকে)       // EMGS % শুধু ওই student-এর নিজের (main) counsellor বদলাতে/চেক করতে পারেন
   contact: (s) => canContact(s),
-  forward: (s) => !!s && (perm("students_all") || s.counsellor_id === me.id),   // অন্য counsellor-কে দেওয়া — শুধু main counsellor বা উপরের পদ
+  forward: (s) => !!s && (["admin", "manager", "operation", "developer"].includes(me.role) || s.counsellor_id === me.id || (!s.counsellor_id && s.created_by === me.id)),   // v1.7: main counsellor, CEO/Admin, Manager, Operation Manager (ইনচার্জ), Developer
   teamWatch: () => perm("team_watch"),
   liveChat: () => perm("live_chat") || perm("students_all"),
   payroll: () => perm("payroll"),
@@ -247,8 +247,8 @@ async function emgsCheck(list) {
     return { done: Object.keys(data).length, found };
   }
   if (typeof CONFIG === "undefined" || !CONFIG.sheetUrl) throw new Error("Google Script link is not set (js/data.js → sheetUrl)");
-  list = list.filter((s) => s.passport_no && s.counsellor_id === me.id).slice(0, 25);
-  if (!list.length) throw new Error("Only the student's own counsellor can check EMGS");
+  list = list.filter((s) => s.passport_no && visible("students", s)).slice(0, 25);
+  if (!list.length) throw new Error("No student with a passport number to check");
   let d;
   try {
     const r = await fetch(CONFIG.sheetUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "emgs_track", list: list.map((s) => ({ id: s.id, passport: s.passport_no, nat: "BD" })) }) });
@@ -324,6 +324,13 @@ async function add(t, obj) {
   if (t === "invoices" && !r.no) r.no = nextNo("invoices", "no", "INV-", 5);
   if (t === "payments" && !r.receipt_no) r.receipt_no = nextNo("payments", "receipt_no", "RC-", 5);
   cache[t].push(r); save(t); return r;
+}
+/* v1.7: EMGS আপডেট — দেখতে পারেন এমন যে কেউ; সার্ভারে নোটে নাম লেখা হয় */
+async function setEmgs(sid, pct, status) {
+  if (LIVE) { const { error } = await sb.rpc("set_emgs", { p_student: sid, p_percent: pct == null || pct === "" ? null : +pct, p_status: status || null });
+    if (error && !/set_emgs|Could not find/i.test(error.message)) throw new Error(error.message);
+    if (!error) { const r = raw("students", sid); if (r) Object.assign(r, { emgs_percent: pct == null || pct === "" ? null : +pct, emgs_status: status || null, emgs_found: true, emgs_checked: new Date().toISOString() }); return r; } }
+  return set("students", sid, { emgs_percent: pct == null || pct === "" ? null : +pct, emgs_status: status || null, emgs_found: true, emgs_checked: new Date().toISOString() });
 }
 async function set(t, id, patch) {
   const p = clean(patch);
@@ -629,7 +636,7 @@ const staffName = (u) => (u ? u.full_name || u.name : "");
 
 /* ---------- Student অন্য counsellor-কে দেওয়া (forward) — শুধু main counsellor বা Manager/Operation/Senior ---------- */
 async function forward(sid, to, keepMe) {
-  const s = raw("students", sid); if (!can.forward(s)) throw new Error("Only this student's main counsellor (or a Manager) can forward the student");
+  const s = raw("students", sid); if (!can.forward(s)) throw new Error("Only the main counsellor, Manager, Operation Manager or Developer can forward this student");
   if (!to || to === s.counsellor_id) throw new Error("Choose another counsellor");
   const from = s.counsellor_id, team = [...new Set([...(s.team_ids || []).filter((u) => u !== to), ...(keepMe && from ? [from] : []), ...(s.chat_counsellor && s.chat_counsellor !== to ? [s.chat_counsellor] : [])])];
   if (LIVE) { const { error } = await sb.rpc("forward_student", { p_student: sid, p_to: to, p_keep: !!keepMe }); fail(error); Object.assign(s, { counsellor_id: to, team_ids: team }); }
@@ -820,7 +827,7 @@ async function portalBulkOff(ids) {
   return n;
 }
 CRM.S = {
-  LIVE, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, add, set, del, log, putFile, fileUrl,
+  LIVE, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
   get me() { return me; },
   get recovery() { return recovery; }, set recovery(v) { recovery = v; }, get authError() { return authError; },
   rows: (t) => cache[t].filter((r) => visible(t, r)),
