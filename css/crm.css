@@ -324,3 +324,25 @@ details.guide li{margin:3px 0}
 .arrival .ar-note{border:0;background:none;color:var(--muted);cursor:pointer;padding:2px}
 .arrival .ar-note .ic{width:16px;height:16px}
 .arrival input:disabled{cursor:not-allowed}
+/* ===== ফোনের অ্যাপ (PWA): ইনস্টল বাটন + iPhone-এর ধাপ ===== */
+.appbar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:90;display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:10px 12px;max-width:520px;margin:0 auto;animation:appIn .35s ease}
+.appbar img{width:44px;height:44px;border-radius:11px;flex:none}.appbar div{flex:1;min-width:0;line-height:1.3}.appbar small{display:block;color:var(--muted);font-size:.8rem}
+.appbar .btn{flex:none;padding:9px 16px}.appx{border:0;background:none;color:var(--muted);font-size:1rem;cursor:pointer;padding:6px}
+.appsheet{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.appsheet-c{background:var(--surface);border-radius:20px 20px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));width:100%;max-width:520px;text-align:center;animation:appUp .3s ease}
+.appsheet-c img{width:64px;height:64px;border-radius:15px;margin-bottom:8px}.appsheet-c ol{text-align:left;margin:14px 0;padding-left:22px;line-height:1.7}.appsheet-c li{margin-bottom:8px}
+.appic{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;background:var(--surface-2);color:#0a7aff;font-weight:700}
+@keyframes appIn{from{transform:translateY(30px);opacity:0}}@keyframes appUp{from{transform:translateY(100%)}}
+@media print{.appbar,.appsheet{display:none}}
+/* ফোনে নিচের মেনু (অ্যাপের মতো) */
+.bnav{display:none}
+@media (max-width:900px){
+  .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:70;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.06);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  .bnav a,.bnav button{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border:0;background:none;color:var(--muted);font:inherit;font-size:.7rem;font-weight:600;text-decoration:none;cursor:pointer;border-radius:12px}
+  .bnav .ic{width:22px;height:22px}
+  .bnav .on{color:var(--primary);background:var(--surface-2)}
+  .bnav em{position:absolute;top:2px;left:calc(50% + 6px);font-style:normal;font-size:.62rem;background:var(--primary);color:#fff;border-radius:999px;padding:0 5px;line-height:16px}
+  body.has-bnav .page{padding-bottom:96px}
+  body.has-bnav .appbar{bottom:calc(76px + env(safe-area-inset-bottom))}
+}
+@media print{.bnav{display:none}}
