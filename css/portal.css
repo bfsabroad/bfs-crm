@@ -77,3 +77,11 @@ body.embed .sp-tabs{padding:0;max-width:none}
 @media(max-width:640px){#sp-prof .fgrid{grid-template-columns:1fr}}
 .sp-inv{margin-top:12px;padding:4px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.6)}
 .sp-row.sp-sub{padding:6px 0;font-size:13px;color:var(--muted)}
+
+/* ===== v1.9: EMGS গতকাল / আজ, IELTS materials ===== */
+.sp-yt{display:flex;gap:8px;margin:0 0 10px}
+.sp-yt span{flex:1;background:var(--surface-2,#f4efe8);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;font-size:13px}
+.sp-yt span:last-child{background:var(--gold-soft,#f8efdf)}
+.sp-yt b{font-size:20px}
+.sp-asset.locked b{color:var(--muted,#7a737f)}
+.sp-lock{display:flex;flex-direction:column;align-items:flex-end;gap:2px}.sp-lock small{font-size:11.5px;color:var(--muted,#7a737f)}
