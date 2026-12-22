@@ -3,13 +3,13 @@
 const CRM = window.CRM, { ymd, today, addDays } = CRM.ui;
 const CFG = window.CRM_CONFIG || {};
 const LIVE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const TABLES = ["profiles", "students", "notes", "applications", "visas", "documents", "invoices", "payments", "expenses", "batches", "enrollments", "attendance", "mocks", "batch_posts", "tasks", "activity", "chats", "payroll", "pay_records", "daily_progress"];
-const OPTIONAL = ["chats", "payroll", "pay_records", "daily_progress"];   // update-v1.2.sql চালানোর আগে এগুলো database-এ থাকে না — তখন খালি ধরে নেয়
+const TABLES = ["profiles", "students", "notes", "applications", "visas", "documents", "invoices", "payments", "expenses", "batches", "enrollments", "attendance", "mocks", "batch_posts", "tasks", "activity", "chats", "payroll", "pay_records", "daily_progress", "ielts_assets", "asset_access"];
+const OPTIONAL = ["chats", "payroll", "pay_records", "daily_progress", "ielts_assets", "asset_access"];   // update-v1.2.sql চালানোর আগে এগুলো database-এ থাকে না — তখন খালি ধরে নেয়
 const cache = {}; TABLES.forEach((t) => (cache[t] = []));
 let me = null, sb = null;
 
 /* ---------- constants ---------- */
-const ROLES = { admin: "CEO / Admin", manager: "Manager", operation: "Operation Manager", senior: "Senior Counsellor", counsellor: "Student Counsellor", moderator: "Moderator", teacher: "IELTS Teacher", accounts: "Accounts", staff: "Staff (Editor / Meta)", developer: "Developer (Website / CRM)" };
+const ROLES = { admin: "CEO / Admin", manager: "Manager", operation: "Operation Manager", senior: "Senior Counsellor", counsellor: "Student Counsellor", moderator: "Moderator", teacher: "IELTS Teacher", accounts: "Accounts", staff: "Staff (Editor / Meta)", developer: "Developer (Website / CRM)", video_editor: "Video Editor", designer: "Graphic Designer" };
 const BASE_ROLES = Object.keys(ROLES);   // এর বাইরে যেগুলো, সেগুলো Admin-এর বানানো নতুন পদ (settings → roles)
 const TOP = ["admin", "manager", "operation", "senior"];
 const STATUS = [["new", "New Lead", ""], ["contacted", "Contacted", "blue"], ["counselled", "Counselling Done", "blue"], ["docs_pending", "Documents Pending", "amber"], ["applied", "Application Submitted", "amber"], ["offer", "Offer Received", "purple"], ["visa", "Visa Processing", "purple"], ["visa_approved", "Visa Approved", "green"], ["visa_rejected", "Visa Rejected", "red"], ["departed", "Departed / Abroad", "green"], ["lost", "Lost / Not Interested", "muted"]];
@@ -128,7 +128,8 @@ function visible(t, r) {
     case "chats": return perm("live_chat") || perm("students_all") || (r.claimed || []).includes(me.id);
     case "payroll": return perm("payroll") || r.id === me.id;
     case "pay_records": return perm("payroll") || r.staff_id === me.id;
-    case "daily_progress": return is("admin") || r.created_by === me.id;   // v1.8: নিজেরটা নিজে, সবারটা শুধু CEO/Admin
+    case "daily_progress": return is("admin") || r.created_by === me.id;
+    case "ielts_assets": case "asset_access": return true;   // v1.9: সব কর্মী দেখেন; বদলান IELTS-এর দায়িত্বে যাঁরা   // v1.8: নিজেরটা নিজে, সবারটা শুধু CEO/Admin
     default: return true;
   }
 }
@@ -162,6 +163,7 @@ const can = {
   roles: () => is("admin"),
   logs: () => perm("logs"),
   progressAll: () => is("admin"),
+  assets: () => perm("ielts_manage") || is("teacher") || perm("finance"),
 };
 const cleanPerms = (p) => Object.fromEntries(PERM_LIST.map(([k]) => [k, (Array.isArray(p && p[k]) ? p[k] : DEF_PERMS[k]).filter((r) => r !== "admin" && ROLES[r])]));
 /* সংবেদনশীল কাজের আগে Admin-এর পাসওয়ার্ড আবার মিলিয়ে নেওয়া */
@@ -331,11 +333,25 @@ async function add(t, obj) {
 async function setEmgs(sid, pct, status) {
   if (LIVE) { const { error } = await sb.rpc("set_emgs", { p_student: sid, p_percent: pct == null || pct === "" ? null : +pct, p_status: status || null });
     if (error && !/set_emgs|Could not find/i.test(error.message)) throw new Error(error.message);
-    if (!error) { const r = raw("students", sid); if (r) Object.assign(r, { emgs_percent: pct == null || pct === "" ? null : +pct, emgs_status: status || null, emgs_found: true, emgs_checked: new Date().toISOString() }); return r; } }
+    if (!error) { const r = raw("students", sid); const h = emgsHistNext(r, pct == null || pct === "" ? null : +pct); if (r && h) r.emgs_hist = h; if (r) Object.assign(r, { emgs_percent: pct == null || pct === "" ? null : +pct, emgs_status: status || null, emgs_found: true, emgs_checked: new Date().toISOString() }); return r; } }
   return set("students", sid, { emgs_percent: pct == null || pct === "" ? null : +pct, emgs_status: status || null, emgs_found: true, emgs_checked: new Date().toISOString() });
+}
+/* v1.9: প্রতিদিনের EMGS % — { "2026-12-21": 45, "2026-12-22": 60 } (LIVE-এ database-এর trigger নিজেই রাখে) */
+const dhakaDay = (off = 0) => { const d = new Date(Date.now() + 6 * 3600e3 + off * 864e5); return d.toISOString().slice(0, 10); };
+function emgsHistNext(r, pct) {
+  if (!r || pct === undefined || pct === r.emgs_percent) return null;
+  const h = r.emgs_hist && Object.keys(r.emgs_hist).length ? { ...r.emgs_hist } : r.emgs_percent != null ? { [dhakaDay(-1)]: r.emgs_percent } : {};
+  h[dhakaDay()] = pct; return h;
+}
+/* গতকাল দিনের শেষে কত % ছিল, আর আজ কত % */
+function emgsDays(s) {
+  const h = (s && s.emgs_hist) || {}, keys = Object.keys(h).sort(), y = dhakaDay(-1);
+  const before = keys.filter((k) => k <= y), yd = before.length ? h[before[before.length - 1]] : null;
+  return { yesterday: yd ?? (keys.length ? null : s ? s.emgs_percent ?? null : null), today: s ? s.emgs_percent ?? null : null };
 }
 async function set(t, id, patch) {
   const p = clean(patch);
+  if (t === "students" && "emgs_percent" in p) { const h = emgsHistNext(raw("students", id), p.emgs_percent); if (h) { if (LIVE) { const r0 = raw("students", id); if (r0) r0.emgs_hist = h; } else p.emgs_hist = h; } }
   if (LIVE) { const { error } = await sb.from(t).update(p).eq("id", id); fail(error); }
   const r = raw(t, id); if (r) Object.assign(r, p);
   if (t === "students" && r) keepChatCounsellor(r);
@@ -421,7 +437,7 @@ async function deviceSend() {
   if (!LIVE) { demoCode = String(Math.floor(100000 + Math.random() * 900000)); return { state: "sent", email: pendingVerify && pendingVerify.email, demo: demoCode }; }
   const { data, error } = await sb.rpc("device_send"); fail(error); return data;
 }
-async function deviceDone() { pendingVerify = null; if (LIVE) { const { data } = await sb.auth.getUser(); await loadAll(data.user.id); } else { demoTrust(demoPending.id); me = demoPending; demoPending = null; sessionStorage.setItem(LS + "me", me.id); } log("login", "user", me.id, "new device verified by email · " + navigator.userAgent.slice(0, 100)); }
+async function deviceDone() { pendingVerify = null; if (LIVE) { const { data } = await sb.auth.getUser(); await loadAll(data.user.id); } else { demoTrust(demoPending.id); me = demoPending; demoPending = null; sessionStorage.setItem(LS + "me", me.id); } await claimSession(); log("login", "user", me.id, "new device verified by email · " + navigator.userAgent.slice(0, 100)); }
 async function deviceVerify(code) {
   if (!LIVE) { if (!demoCode || String(code).trim() !== demoCode) throw new Error("Wrong or expired code"); return deviceDone(); }
   const { error } = await sb.rpc("device_verify", { p_code: String(code || "").trim(), p_token: devToken(), p_label: devLabel() }); if (error) throw new Error(/code/i.test(error.message) ? "Wrong or expired code" : error.message);
@@ -484,17 +500,38 @@ async function login(a, password) {
     if (u.verify_email && !demoTrusted(u.id)) { demoPending = u; const e = new Error("verify"); e.verify = { state: "need", email: mask(u.verify_email) }; pendingVerify = e.verify; throw e; }
     me = u; sessionStorage.setItem(LS + "me", me.id);
   }
+  await claimSession();
   log("login", "user", me.id, navigator.userAgent.slice(0, 120));
+}
+/* ---------- v1.9: এক জায়গায় login — নতুন জায়গায় login করলে আগেরটা নিজে থেকে বন্ধ ---------- */
+let claimNext = false;
+const tabToken = () => { let t = sessionStorage.getItem(LS + "tab"); if (!t) { t = uuid(); sessionStorage.setItem(LS + "tab", t); } return t; };
+async function claimSession() {
+  if (!me) return;
+  if (LIVE) { const { error } = await sb.rpc("claim_session"); if (error && !/claim_session|Could not find/i.test(error.message)) console.warn(error.message); return; }
+  const all = JSON.parse(localStorage.getItem(LS + "sess") || "{}"); all[me.id] = tabToken(); localStorage.setItem(LS + "sess", JSON.stringify(all));
+}
+async function sessionAlive() {
+  if (!me) return true;
+  if (LIVE) { const { data, error } = await sb.rpc("session_alive"); if (error) return true; return data !== false; }
+  const t = JSON.parse(localStorage.getItem(LS + "sess") || "{}")[me.id]; return !t || t === tabToken();
+}
+let kicked = false;
+/* অন্য জায়গায় login হয়ে গেলে এখান থেকে logout */
+async function kickCheck() {
+  if (!me || (await sessionAlive())) return false;
+  try { if (LIVE) await sb.auth.signOut({ scope: "local" }); else sessionStorage.removeItem(LS + "me"); } catch (e) {}
+  me = null; if (LIVE) TABLES.forEach((t) => (cache[t] = [])); kicked = true; return true;
 }
 async function logout(everywhere) {
   if (LIVE) await sb.auth.signOut({ scope: everywhere ? "global" : "local" }); else sessionStorage.removeItem(LS + "me");
   me = null; TABLES.forEach((t) => { if (LIVE) cache[t] = []; });
 }
-async function reload(light) { if (LIVE && me) { const v = await deviceCheck(); if (v.state === "need") { pendingVerify = v; me = null; window.dispatchEvent(new Event("crm:render")); throw new Error("verify"); } await loadAll(me.id, light); } }
+async function reload(light) { if (LIVE && me) { if (await kickCheck()) { window.dispatchEvent(new Event("crm:render")); throw new Error("Logged in somewhere else"); } const v = await deviceCheck(); if (v.state === "need") { pendingVerify = v; me = null; window.dispatchEvent(new Event("crm:render")); throw new Error("verify"); } await loadAll(me.id, light); } }
 /* ---------- 2-step login (authenticator app) ---------- */
 async function needsCode() { try { const { data } = await sb.auth.mfa.getAuthenticatorAssuranceLevel(); return !!data && data.nextLevel === "aal2" && data.currentLevel !== "aal2"; } catch (e) { console.warn(e); return false; } }
 async function mfaFactor() { const { data, error } = await sb.auth.mfa.listFactors(); fail(error); return (data.totp || []).find((f) => f.status === "verified") || null; }
-async function mfaLogin(code) { const f = await mfaFactor(); if (!f) throw new Error("No authenticator is set up"); const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: f.id, code }); if (error) throw new Error("Wrong or expired code"); const { data } = await sb.auth.getUser(); await needDevice(); await loadAll(data.user.id); log("login", "user", me.id, "2-step · " + navigator.userAgent.slice(0, 100)); }
+async function mfaLogin(code) { const f = await mfaFactor(); if (!f) throw new Error("No authenticator is set up"); const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: f.id, code }); if (error) throw new Error("Wrong or expired code"); const { data } = await sb.auth.getUser(); await needDevice(); await loadAll(data.user.id); await claimSession(); log("login", "user", me.id, "2-step · " + navigator.userAgent.slice(0, 100)); }
 async function mfaEnroll() { const old = await sb.auth.mfa.listFactors(); for (const f of (old.data && old.data.all) || []) if (f.status !== "verified") await sb.auth.mfa.unenroll({ factorId: f.id }); const { data, error } = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "BFS CRM " + Date.now() }); fail(error); return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret }; }
 async function mfaConfirm(factorId, code) { const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code }); if (error) throw new Error("Wrong or expired code"); log("2fa-on", "user", me.id, ""); }
 async function mfaOff() { const f = await mfaFactor(); if (f) { const { error } = await sb.auth.mfa.unenroll({ factorId: f.id }); fail(error); log("2fa-off", "user", me.id, ""); } }
@@ -552,6 +589,8 @@ async function portal(sid, pin) {
     visa: v ? { status: v.status, country: v.country, submitted_on: v.submitted_on, appointment_date: v.appointment_date, biometrics_date: v.biometrics_date, interview_date: v.interview_date, decision_date: v.decision_date } : null,
     docs: of("documents").map((d) => ({ type: d.type, status: d.status })),
     pay: { total: of("invoices").reduce((t, i) => t + (i.total || 0) - (i.discount || 0), 0), paid: of("payments").reduce((t, x) => t + (x.refund ? -x.amount : x.amount), 0) },
+    emgs_hist: s.emgs_show === false ? null : s.emgs_hist || {},
+    assets: cache.ielts_assets.slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map((a) => { const open = a.kind === "free" || cache.asset_access.some((x) => x.asset_id === a.id && x.student_id === s.id); return { id: a.id, title: a.title, course: a.course, note: a.note, kind: a.kind, price: a.price, file_name: a.file_name, open, url: open ? a.url : null }; }),
     profile: Object.fromEntries(PROFILE_KEYS.concat(["name", "phone"]).map((k) => [k, s[k] ?? null])),
     invoices: of("invoices").sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map((i) => ({ no: i.no, category: i.category, date: i.created_at, due_date: i.due_date, net: net(i), rate: i.rate || null, items: i.items || null, paid: paidOf(i) })),
     classes: of("enrollments").filter((e) => e.status === "active").map((e) => {
@@ -635,6 +674,32 @@ async function setStaffCode(uid, code) {
   const r = raw("profiles", uid); if (r) r.staff_code = code; if (!LIVE) save("profiles");
 }
 const staffName = (u) => (u ? u.full_name || u.name : "");
+/* v1.9: Student ID লিখলে নাম (যেকোনো কর্মী — শুধু নাম আর ID) */
+const normSid = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+async function lookupSid(sid) {
+  const n = normSid(sid); if (n.length < 3) return null;
+  const hit = cache.students.find((s) => normSid(s.sid) === n);
+  if (hit) return { id: hit.id, sid: hit.sid, name: hit.name, status: hit.status };
+  if (LIVE) { const { data, error } = await sb.rpc("student_lookup", { p_sid: n }); if (!error && data) return data; }
+  return null;
+}
+/* Application জমা → status নিজে থেকে "Application Submitted" (আগে থাকলে পিছায় না) */
+async function progressApplied(id) {
+  const r = raw("students", id), ord = STATUS.map((a) => a[0]);
+  if (LIVE) { const { data, error } = await sb.rpc("progress_applied", { p_student: id }); fail(error); if (r && data) r.status = data; return data; }
+  if (!r || r.status === "lost" || ord.indexOf(r.status) >= ord.indexOf("applied")) return r && r.status;
+  const from = r.status; r.status = "applied"; save("students");
+  cache.notes.push({ id: uuid(), created_at: new Date().toISOString(), created_by: me.id, student_id: id, type: "status", text: `Application submitted (from ${me.name}'s daily progress) — status: ${from} → applied` }); save("notes");
+  return "applied";
+}
+/* v1.9: IELTS asset — ফাইল তোলা (LIVE: public bucket, random নাম; DEMO: এই ব্রাউজারে) */
+async function assetUpload(file) {
+  if (file.size > MAXMB * 1048576) throw new Error(`File is bigger than ${MAXMB} MB`);
+  const path = uuid() + "/" + file.name.replace(/[^\w.-]+/g, "_").slice(-80);
+  if (LIVE) { const { error } = await sb.storage.from("ielts-assets").upload(path, file, { contentType: file.type || "application/octet-stream" }); fail(error); return sb.storage.from("ielts-assets").getPublicUrl(path).data.publicUrl; }
+  await putFile("asset/" + path, file); return "demo-file:asset/" + path;
+}
+async function assetOpen(url) { if (String(url).startsWith("demo-file:")) return fileUrl(url.slice(10)); return url; }
 
 /* ---------- Student অন্য counsellor-কে দেওয়া (forward) — শুধু main counsellor বা Manager/Operation/Senior ---------- */
 async function forward(sid, to, keepMe) {
@@ -762,8 +827,8 @@ function seed() {
   let x = 11; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647, pick = (a) => a[Math.floor(rnd() * a.length)], n = (a, b) => a + Math.floor(rnd() * (b - a + 1));
   const iso = (off) => { const d = new Date(); d.setDate(d.getDate() + off); d.setHours(n(10, 18), n(0, 59)); return d.toISOString(); };
   const mk = (t, o, by = "u-admin", off = 0) => { const r = { id: uuid(), created_at: iso(off), created_by: by, ...o }; cache[t].push(r); return r; };
-  [["u-admin", "Samir Rahman", "admin", "Management", "CEO"], ["u-mgr", "Nusrat Jahan", "manager", "Management", "Manager"], ["u-op", "Tanvir Ahmed", "operation", "Operations", "Operation Manager"], ["u-sen", "Farhana Akter", "senior", "Counselling", "Senior Counsellor"], ["u-c1", "Rakib Hasan", "counsellor", "Counselling", "Student Counsellor"], ["u-c2", "Mim Sultana", "counsellor", "Counselling", "Student Counsellor"], ["u-mod", "Sabbir Hossain", "moderator", "Marketing", "Moderator"], ["u-t1", "Ayesha Siddiqua", "teacher", "IELTS Centre", "IELTS Teacher"], ["u-acc", "Jahid Islam", "accounts", "Accounts", "Accounts Officer"], ["u-ed", "Rifat Chowdhury", "staff", "Marketing", "Video Editor"]]
-    .forEach(([id, name, role, department, designation], i) => cache.profiles.push({ id, name, role, department, designation, staff_code: "BFS-" + String(i + 1).padStart(2, "0"), full_name: role === "counsellor" || role === "senior" ? name + " (Student Counsellor)" : null, email: toEmail({ "u-admin": "admin", "u-mgr": "manager", "u-op": "operation", "u-sen": "senior", "u-c1": "rakib", "u-c2": "mim", "u-mod": "moderator", "u-t1": "teacher", "u-acc": "accounts", "u-ed": "editor" }[id]), pw: hashPw(DEMO_PW), phone: "0171000000" + i, joined: addDays(-n(60, 900)), active: true, created_at: iso(-400) }));
+  [["u-admin", "Samir Rahman", "admin", "Management", "CEO"], ["u-mgr", "Nusrat Jahan", "manager", "Management", "Manager"], ["u-op", "Tanvir Ahmed", "operation", "Operations", "Operation Manager"], ["u-sen", "Farhana Akter", "senior", "Counselling", "Senior Counsellor"], ["u-c1", "Rakib Hasan", "counsellor", "Counselling", "Student Counsellor"], ["u-c2", "Mim Sultana", "counsellor", "Counselling", "Student Counsellor"], ["u-mod", "Sabbir Hossain", "moderator", "Marketing", "Moderator"], ["u-t1", "Ayesha Siddiqua", "teacher", "IELTS Centre", "IELTS Teacher"], ["u-acc", "Jahid Islam", "accounts", "Accounts", "Accounts Officer"], ["u-ed", "Rifat Chowdhury", "video_editor", "Marketing", "Video Editor"], ["u-des", "Tasnim Ara", "designer", "Marketing", "Graphic Designer"]]
+    .forEach(([id, name, role, department, designation], i) => cache.profiles.push({ id, name, role, department, designation, staff_code: "BFS-" + String(i + 1).padStart(2, "0"), full_name: role === "counsellor" || role === "senior" ? name + " (Student Counsellor)" : null, email: toEmail({ "u-admin": "admin", "u-mgr": "manager", "u-op": "operation", "u-sen": "senior", "u-c1": "rakib", "u-c2": "mim", "u-mod": "moderator", "u-t1": "teacher", "u-acc": "accounts", "u-ed": "editor", "u-des": "designer" }[id]), pw: hashPw(DEMO_PW), phone: "0171000000" + i, joined: addDays(-n(60, 900)), active: true, created_at: iso(-400) }));
   [["u-c1", 25000, 3000], ["u-c2", 22000, 3000], ["u-sen", 35000, 4000], ["u-acc", 28000, null], ["u-mgr", 45000, null]].forEach(([id, salary, commission]) => cache.payroll.push({ id, salary, commission, created_at: iso(-300) }));
   const F = ["Arif", "Sadia", "Mehedi", "Tania", "Shakil", "Jannat", "Imran", "Sumaiya", "Nayeem", "Riya", "Fahim", "Lamia", "Sohel", "Mitu", "Rashed", "Nabila", "Tuhin", "Priya", "Asif", "Sharmin"], L = ["Hossain", "Akter", "Islam", "Khan", "Rahman", "Begum", "Sarkar", "Ahmed", "Mia", "Das"];
   const ST = ["new", "new", "new", "contacted", "contacted", "counselled", "counselled", "docs_pending", "docs_pending", "applied", "applied", "offer", "offer", "visa", "visa", "visa_approved", "visa_rejected", "departed", "departed", "lost"];
@@ -790,6 +855,7 @@ function seed() {
     }
     if (rank(status) >= 6 && status !== "lost") mk("visas", { student_id: s.id, country, owner_id: "u-op", start_date: addDays(age + 40), submitted_on: addDays(age + 50), biometrics_date: status === "visa" ? addDays(n(1, 9)) : addDays(age + 55), fee_paid: true, medical_status: "Done", status: { visa: "submitted", visa_approved: "approved", visa_rejected: "rejected", departed: "approved" }[status], decision_date: status === "visa" ? null : addDays(age + 75), refusal_reason: status === "visa_rejected" ? "Insufficient financial documents" : null }, "u-op", age + 40);
     if (country === "Malaysia" && rank(status) >= 6 && status !== "lost") Object.assign(s, status === "visa" ? (i % 2 ? { emgs_percent: 70, emgs_status: "Approval letter issued", emgs_found: true } : { emgs_found: false }) : { emgs_percent: 100, emgs_status: "eVAL issued", emgs_found: true }, { emgs_checked: iso(-1), emgs_show: true });
+    if (s.emgs_percent != null) s.emgs_hist = { [dhakaDay(-3)]: Math.max(0, s.emgs_percent - 30), [dhakaDay(-1)]: Math.max(0, s.emgs_percent - (i % 3 ? 15 : 0)), [dhakaDay()]: s.emgs_percent };
     if (rank(status) >= 3 && status !== "lost") {
       const total = pick([15000, 25000, 40000]), inv = mk("invoices", { no: "INV-" + String(cache.invoices.length + 1).padStart(5, "0"), student_id: s.id, category: country === "Malaysia" && rank(status) >= 6 ? "EMGS Fee" : pick(["Application Service Fee", "Registration Fee", "Visa Processing Fee"]), total, discount: 0, due_date: addDays(n(-10, 20)) }, "u-acc", age + 6);
       mk("payments", { receipt_no: "RC-" + String(cache.payments.length + 1).padStart(5, "0"), invoice_id: inv.id, student_id: s.id, amount: i % 3 ? total : total / 2, method: pick(K.METHODS), date: addDays(Math.min(-1, age + 7)), refund: false }, "u-acc", age + 7);
@@ -809,6 +875,8 @@ function seed() {
   en.forEach((e) => [-14, -4].forEach((d, j) => { const sc = () => n(10, 14) / 2 + j * 0.5; const l = sc(), r = sc(), w = sc() - 0.5, sp = sc(); mk("mocks", { batch_id: b1.id, enrollment_id: e.id, date: addDays(d), kind: "Mock", listening: l, reading: r, writing: w, speaking: sp, overall: Math.round(((l + r + w + sp) / 4) * 2) / 2 }, "u-t1", d); }));
   [["Follow up 5 hot leads from Facebook", ["u-c1"], "high", 0, "doing"], ["Submit APU application — pending SOP", ["u-c2", "u-op"], "high", 2, "todo"], ["Reel: Study in Malaysia without IELTS", ["u-ed"], "medium", 3, "review"], ["Prepare visa file checklist for January intake", ["u-op"], "medium", -2, "doing"], ["Reply to all unanswered inbox messages", ["u-mod"], "high", 0, "todo"], ["Monthly counsellor performance review", ["u-sen"], "low", 6, "todo"], ["Mock test 3 question paper", ["u-t1"], "medium", 4, "todo"], ["Office banner design for education fair", ["u-ed"], "low", -6, "done"]]
     .forEach(([title, assignees, priority, d, status], i) => mk("tasks", { title, description: "", assignees, priority, deadline: addDays(d), status, progress: { todo: 0, doing: 50, review: 90, done: 100 }[status], comments: [] }, i % 2 ? "u-mgr" : "u-op", -8));
+  [["Cambridge IELTS 18 — Listening answers", "IELTS Academic", "free", null, "https://www.example.com/listening-18"], ["Writing Task 2 — 50 band-8 sample essays (PDF)", "IELTS Academic", "paid", 500, "https://www.example.com/essays.pdf"], ["Speaking Part 2 cue cards — Dec 2026", "IELTS General", "paid", 300, "https://www.example.com/cue-cards"]]
+    .forEach(([title, course, kind, price, url], i) => mk("ielts_assets", { title, course, kind, price, url, file_name: null, note: kind === "paid" ? "টাকা দিলে খুলে যাবে" : "" }, "u-t1", -i - 1));
   for (let m = 0; m < 4; m++) [["Office Rent", 45000], ["Employee Salary", 380000], ["Facebook Ads", n(30, 60) * 1000], ["Internet & Utility", 9000]].forEach(([category, amount]) => mk("expenses", { category, amount, date: addDays(-m * 30 - 3), note: "" }, "u-acc", -m * 30 - 3));
 }
 
@@ -829,7 +897,7 @@ async function portalBulkOff(ids) {
   return n;
 }
 CRM.S = {
-  LIVE, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
+  LIVE, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, progressApplied, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
   get me() { return me; },
   get recovery() { return recovery; }, set recovery(v) { recovery = v; }, get authError() { return authError; },
   rows: (t) => cache[t].filter((r) => visible(t, r)),

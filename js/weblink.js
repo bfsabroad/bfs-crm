@@ -54,19 +54,28 @@ async function login(idOrPhone, pin) {
   return s && s.portal_pin && s.portal_pin === pin ? { sid: s.sid, name: s.name, phone: s.phone } : null;
 }
 /* EMGS অগ্রগতি (Dashboard-এ দেখানোর জন্য): ফি জমা + পাসপোর্ট থাকলে আর অফিস লুকিয়ে না রাখলে { percent, status }; না হলে null। কোনো সমস্যা হলে null — website ভাঙে না */
+/* v1.9: গতকাল দিনের শেষে কত % ছিল (বাংলাদেশ সময়) */
+function yday(hist, pct) {
+  const y = new Date(Date.now() + 6 * 3600e3 - 864e5).toISOString().slice(0, 10), keys = Object.keys(hist || {}).sort(), before = keys.filter((k) => k <= y);
+  return before.length ? hist[before[before.length - 1]] : keys.length ? null : pct;
+}
 async function emgs(sid, pin) {
   try {
     if (!sid || !pin) return null;
     if (LIVE) {
-      const r = await fetch(`${C.supabaseUrl}/rest/v1/rpc/student_portal`, { method: "POST", headers: { "Content-Type": "application/json", apikey: C.supabaseKey, Authorization: "Bearer " + C.supabaseKey }, body: JSON.stringify({ p_sid: sid, p_pin: pin }) });
-      const d = r.ok ? await r.json() : null, e = d && d.emgs;
-      return e && e.paid && e.passport ? { show: e.show !== false, percent: e.found === false ? null : e.percent, status: e.note } : null;
+      const H = { method: "POST", headers: { "Content-Type": "application/json", apikey: C.supabaseKey, Authorization: "Bearer " + C.supabaseKey }, body: JSON.stringify({ p_sid: sid, p_pin: pin }) };
+      const [r, m] = await Promise.all([fetch(`${C.supabaseUrl}/rest/v1/rpc/student_portal`, H), fetch(`${C.supabaseUrl}/rest/v1/rpc/portal_more`, H).catch(() => null)]);
+      const d = r.ok ? await r.json() : null, e = d && d.emgs, more = m && m.ok ? await m.json().catch(() => null) : null;
+      if (!(e && e.paid && e.passport)) return null;
+      const percent = e.found === false ? null : e.percent;
+      return { show: e.show !== false, percent, status: e.note, yesterday: e.show === false || percent == null ? null : yday(more && more.emgs_hist, percent) };
     }
     const s = read("students").find((x) => x.sid === sid && x.portal_pin === String(pin)); if (!s || !s.passport_no) return null;
     const inv = read("invoices").filter((i) => i.student_id === s.id && /emgs|visa processing/i.test(i.category || "")), pay = read("payments");
     const paid = inv.some((i) => { const net = (i.total || 0) - (i.discount || 0); return net > 0 && pay.filter((p) => p.invoice_id === i.id).reduce((t, p) => t + (p.refund ? -p.amount : p.amount), 0) >= net; })
       || read("visas").some((v) => v.student_id === s.id && v.country === "Malaysia" && v.fee_paid);
-    return paid ? { show: s.emgs_show !== false, percent: s.emgs_found === false ? null : s.emgs_percent ?? null, status: s.emgs_status || null } : null;
+    const percent = s.emgs_found === false ? null : s.emgs_percent ?? null;
+    return paid ? { show: s.emgs_show !== false, percent, status: s.emgs_status || null, yesterday: s.emgs_show === false || percent == null ? null : yday(s.emgs_hist, percent) } : null;
   } catch (e) { return null; }
 }
 /* Student portal-এ নিজে থেকে ঢোকার জন্য ID + PIN এই ডিভাইসে রাখা */

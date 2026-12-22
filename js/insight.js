@@ -29,12 +29,52 @@ CRM.reminders = () => {
     S.rows("enrollments").filter((e) => e.batch_id === b.id && e.status === "active" && last.marks[e.id] === "A").forEach((e) => push("IELTS", "", `${stu(e.student_id).name} was absent on ${fmtD(last.date)} (${b.name})`, `#/batch/${b.id}/attendance`, last.date)); }
   return out.sort((a, b) => String(a.when).localeCompare(String(b.when)));
 };
+/* ---------- v1.9: সব notification — অন্যরা যা করলেন বা নতুন যা এলো (গত ৭ দিন), শুধু আমার সাথে জড়িত ---------- */
+const SEENK = () => "bfscrm-seen:" + S.me.id;
+CRM.seenAt = () => { let v = localStorage.getItem(SEENK()); if (!v) { v = new Date(Date.now() - 864e5).toISOString(); localStorage.setItem(SEENK(), v); } return v; };   // প্রথমবার: শুধু গত ২৪ ঘণ্টার খবর "নতুন"
+CRM.markSeen = () => localStorage.setItem(SEENK(), new Date().toISOString());
+CRM.updates = () => {
+  const out = [], from = new Date(Date.now() - 7 * 864e5).toISOString(), upto = new Date(Date.now() + 36e5).toISOString(), me = S.me.id;
+  const push = (group, icon, text, link, at) => { if (at && String(at) >= from && String(at) <= upto) out.push({ group, icon, text, link, at: String(at) }); };
+  const mine = (s) => !!s && (s.counsellor_id === me || (s.team_ids || []).includes(me) || s.created_by === me);
+  const myStu = (id) => mine(S.get("students", id));
+  const boss = S.can.assign();
+  for (const s of S.rows("students")) {
+    if (s.status === "new" && (s.counsellor_id === me || (s.team_ids || []).includes(me) || (boss && !s.counsellor_id)) && s.created_by !== me) push("New lead", "🆕", `নতুন lead: ${s.name} (${s.sid})${s.source ? " — " + s.source : ""}`, `#/student/${s.id}`, s.created_at);
+    if (mine(s) && s.emgs_hist) { const k = Object.keys(s.emgs_hist).sort(), last = k[k.length - 1], prev = k[k.length - 2];
+      if (last && prev && s.emgs_hist[last] !== s.emgs_hist[prev]) push("EMGS", "🛂", `${s.name}: EMGS ${s.emgs_hist[prev]}% → ${s.emgs_hist[last]}%`, `#/student/${s.id}/admission`, s.emgs_checked || last + "T08:00:00"); }
+  }
+  for (const n of S.rows("notes")) if (n.created_by !== me && myStu(n.student_id)) {
+    const st = stu(n.student_id);
+    if (!n.created_by) push("Student", "🎓", `${st.name}: ${n.text}`, `#/student/${n.student_id}`, n.created_at);
+    else if (n.type === "status") push("Status", "🔁", `${st.name}: ${n.text} — ${S.uname(n.created_by)}`, `#/student/${n.student_id}`, n.created_at);
+    else if (/^Forwarded/.test(n.text || "")) push("Student", "➡️", `${st.name}: ${n.text}`, `#/student/${n.student_id}`, n.created_at);
+  }
+  for (const p of S.rows("payments")) if (p.created_by !== me && (S.can.finance() || myStu(p.student_id))) push("Payment", "💰", `${stu(p.student_id).name}: ${p.refund ? "refund " : ""}${money(p.amount)} (${p.method || ""}) — ${p.receipt_no || ""}`, `#/student/${p.student_id}/payments`, p.created_at);
+  for (const a of S.rows("applications")) if (a.created_by !== me && myStu(a.student_id)) push("Application", "📝", `${stu(a.student_id).name}: ${a.university} — ${lab(K.APP_STATUS, a.status)}`, `#/student/${a.student_id}/admission`, a.updated_at || a.created_at);
+  for (const v of S.rows("visas")) if (v.created_by !== me && myStu(v.student_id)) push("Visa", "✈️", `${stu(v.student_id).name}: visa ${lab(K.VISA_STATUS, v.status)}`, `#/student/${v.student_id}/admission`, v.updated_at || v.created_at);
+  for (const doc of S.rows("documents")) { const l = (doc.versions || []).at(-1); if (l && l.by !== me && (myStu(doc.student_id) || S.can.verifyDocs())) push("Document", "📄", `${stu(doc.student_id).name}: ${doc.type} ${l.by === "student" ? "— student নিজে দিয়েছে" : "upload হয়েছে"}`, `#/student/${doc.student_id}/docs`, l.at); }
+  for (const t of S.rows("tasks")) {
+    if (t.created_by !== me && (t.assignees || []).includes(me)) push("Task", "✅", `নতুন task: ${t.title} — ${S.uname(t.created_by)}`, "#/tasks/mine", t.created_at);
+    (t.comments || []).forEach((c) => { if (c.by !== me && (t.created_by === me || (t.assignees || []).includes(me))) push("Task", "💬", `${S.uname(c.by)} — “${t.title}”: ${c.text}`, "#/tasks/mine", c.at); });
+  }
+  for (const p of S.rows("batch_posts")) if (p.created_by !== me) push("IELTS", "📚", `${p.kind === "homework" ? "Homework" : p.kind === "notice" ? "Notice" : "Material"}: ${p.title}`, `#/batch/${p.batch_id}/class`, p.created_at);
+  if (S.can.ielts()) for (const a of S.rows("ielts_assets")) if (a.created_by !== me) push("IELTS", "📦", `নতুন IELTS asset: ${a.title} (${a.kind === "paid" ? "paid" : "free"})`, "#/ielts/assets", a.created_at);
+  return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200);
+};
+CRM.unseen = () => { const s = CRM.seenAt(); return CRM.updates().filter((u) => u.at > s); };
+const updHTML = (list) => { const s = CRM.seenAt(); return list.map((u) => `<a class="rem upd ${u.at > s ? "unseen" : ""}" href="${u.link}"><span class="dot"></span><span>${u.icon} ${pill(u.group, u.at > s ? "red" : "")} ${esc(u.text)}</span><small>${fmtDT(u.at)}</small></a>`).join("") || '<div class="empty">গত ৭ দিনে নতুন কিছু নেই।</div>'; };
 const remHTML = (list) => list.map((r) => `<a class="rem ${r.tone}" href="${r.link}"><span class="dot"></span><span>${pill(r.group, r.tone === "red" ? "red" : "gold")} ${esc(r.text)}</span><small>${fmtD(r.when)}</small></a>`).join("") || '<div class="empty">Nothing pending. 🎉</div>';
-CRM.views.reminders = (root, [g = "all"]) => {
-  const all = CRM.reminders(), groups = ["all", ...new Set(all.map((r) => r.group))];
-  root.innerHTML = `<div class="ph"><div><span class="kicker">Notifications</span><h1>Reminders</h1><p>Follow-ups, deadlines, expiring passports, dues and absences — updated automatically from your data.</p></div>
+CRM.views.reminders = (root, [g = "updates"]) => {
+  const all = CRM.reminders(), groups = ["all", ...new Set(all.map((r) => r.group))], ups = CRM.updates(), nNew = CRM.unseen().length;
+  if (g === "updates") { root.innerHTML = `<div class="ph"><div><span class="kicker">Notifications</span><h1>Notifications</h1><p>সব খবর এক জায়গায়: নতুন lead, payment, document, application, visa, EMGS, task, IELTS — আর নিচের ট্যাবে আজকের করণীয় (follow-up, deadline…)।</p></div>
     <div class="ph-act">${"Notification" in window && Notification.permission === "default" ? `<button class="btn btn-line" data-act="notif">${ic("bell")} Turn on browser alerts</button>` : ""}</div></div>
-    <div class="tabs">${groups.map((k) => `<a href="#/reminders/${encodeURIComponent(k)}" class="${k === g ? "on" : ""}">${k === "all" ? "All" : esc(k)} <em>${k === "all" ? all.length : all.filter((r) => r.group === k).length}</em></a>`).join("")}</div>${remHTML(all.filter((r) => g === "all" || r.group === g))}`;
+    <div class="tabs"><a href="#/reminders/updates" class="on">🔔 নতুন খবর <em>${nNew}</em></a>${groups.map((k) => `<a href="#/reminders/${encodeURIComponent(k)}">${k === "all" ? "করণীয় (সব)" : esc(k)} <em>${k === "all" ? all.length : all.filter((r) => r.group === k).length}</em></a>`).join("")}</div>${updHTML(ups)}`;
+    on(root, { notif: async () => { await Notification.requestPermission(); rerender(); } });
+    setTimeout(() => { CRM.markSeen(); window.dispatchEvent(new Event("crm:bell")); }, 1500); return; }
+  root.innerHTML = `<div class="ph"><div><span class="kicker">Notifications</span><h1>Notifications</h1><p>Follow-ups, deadlines, expiring passports, dues and absences — updated automatically from your data.</p></div>
+    <div class="ph-act">${"Notification" in window && Notification.permission === "default" ? `<button class="btn btn-line" data-act="notif">${ic("bell")} Turn on browser alerts</button>` : ""}</div></div>
+    <div class="tabs"><a href="#/reminders/updates">🔔 নতুন খবর <em>${nNew}</em></a>${groups.map((k) => `<a href="#/reminders/${encodeURIComponent(k)}" class="${k === g ? "on" : ""}">${k === "all" ? "করণীয় (সব)" : esc(k)} <em>${k === "all" ? all.length : all.filter((r) => r.group === k).length}</em></a>`).join("")}</div>${remHTML(all.filter((r) => g === "all" || r.group === g))}`;
   on(root, { notif: async () => { await Notification.requestPermission(); rerender(); } });
 };
 

@@ -50,7 +50,7 @@ const T = {
   profMiss: ["আপনার তথ্য অসম্পূর্ণ ({n}টা ঘর খালি)", "Your details are incomplete ({n} empty)"], profMissS: ["পাসপোর্ট, পড়াশোনা আর ঠিকানা দিন", "Add passport, education and address"], fill: ["পূরণ করুন", "Fill in"],
   invT: ["Invoice", "Invoice"], rmNote: ["সব টাকার হিসাব রিংগিতে (RM)।", "All amounts are in Malaysian Ringgit (RM)."],
   tripT: ["যাত্রা", "Travel"], date: ["তারিখ", "Date"], flight: ["ফ্লাইট", "Flight"],
-  emgsT: ["EMGS (মালয়েশিয়ার ভিসা)", "EMGS (Malaysia visa)"], emgsProg: ["EMGS অগ্রগতি", "EMGS progress"], feePaid: ["ফি জমা হয়েছে ✓", "Fee paid ✓"], emgsFee: ["EMGS / ভিসা ফি", "EMGS / visa fee"],
+  emgsT: ["EMGS (মালয়েশিয়ার ভিসা)", "EMGS (Malaysia visa)"], emgsProg: ["EMGS অগ্রগতি", "EMGS progress"], tAssets: ["IELTS materials", "IELTS materials"], assetHelp: ["Free গুলো এখনই নামাতে পারবেন। 🔒 গুলো paid — counsellor বা অফিসে টাকা দিলে এখানে খুলে যাবে।", "Free ones can be downloaded now. 🔒 ones are paid — pay your counsellor or the office and they unlock here."], assetGet: ["নামান / দেখুন", "Open"], assetPay: ["টাকা দিলে খুলবে", "Unlocks after payment"], yday: ["গতকাল", "Yesterday"], tday: ["আজ", "Today"], feePaid: ["ফি জমা হয়েছে ✓", "Fee paid ✓"], emgsFee: ["EMGS / ভিসা ফি", "EMGS / visa fee"],
   emgsWait: ["EMGS ফি জমা হলে এখানে আপনার EMGS অগ্রগতি দেখা যাবে।", "Your EMGS progress will show here once the EMGS fee is paid."], emgsPass: ["EMGS-এ আপনার অগ্রগতি দেখতে পাসপোর্ট নাম্বার দিন:", "Add your passport number to see your EMGS progress:"],
   save: ["সেভ করুন", "Save"], emgsHidden: ["আপনার EMGS প্রসেসিং চলছে। কোনো আপডেট এলে আপনার counsellor সরাসরি জানাবেন।", "Your EMGS processing is going on. Your counsellor will tell you about any update."],
   emgsNotYet: ["EMGS-এ এখনো আপনার আবেদন দেখা যাচ্ছে না — university আবেদন জমা দিলে এখানে % আসবে।", "Your application is not on EMGS yet — the % appears once the university submits it."], emgsSoon: ["আপনার counsellor EMGS-এ আবেদন জমা দিলে অগ্রগতি এখানে আসবে।", "Progress appears here once your counsellor submits to EMGS."],
@@ -145,7 +145,7 @@ function classCard(c) {
   </div>`;
 }
 const EMGS_URL = "https://visa.educationmalaysia.gov.my/emgs/application/searchForm/";
-function emgsCard(e) {
+function emgsCard(e, hist) {
   if (!e) return "";
   const fee = (e.uni && S.emgsOf(e.uni)) || null, rm = fee && fee.rm ? fee.rm : e.custom_rm;
   const feeRow = rm ? `<div class="sp-row"><span>${t("emgsFee")}${e.uni ? `<small>${esc(e.uni)}</small>` : ""}</span><b>RM ${Math.round(rm).toLocaleString("en-IN")}</b></div>` : "";
@@ -156,10 +156,17 @@ function emgsCard(e) {
   const pct = e.found === false ? null : e.percent == null ? null : Math.max(0, Math.min(100, +e.percent));
   return `<div class="card sp-emgs" id="sp-emgs"><h3>${t("emgsProg")} ${pill(t("feePaid"), "green")}</h3>
     ${pct != null ? `<div class="emgs-bar"><i style="width:${pct}%"></i></div><p style="margin:0 0 8px"><b style="font-size:20px">${n(pct)}%</b> ${e.note ? `· ${esc(e.note)}` : ""}</p>` : `<p class="muted" style="margin:0 0 8px">${e.found === false ? t("emgsNotYet") : e.note ? esc(e.note) : t("emgsSoon")}</p>`}
+    ${pct != null ? ytBox(hist, pct) : ""}
     ${e.checked ? `<p class="mini muted" style="margin:-4px 0 8px">${t("lastSeen", { d: fmtD(e.checked) })}</p>` : ""}${feeRow}
     <div class="sp-row"><span>${t("passNo")}</span><b class="mono">${esc(e.passport)}</b></div><div class="sp-row"><span>Nationality</span><b>Bangladesh</b></div>
     ${e.submitted_on ? `<div class="sp-row"><span>${t("emgsSub")}</span><b>${fmtD(e.submitted_on)}</b></div>` : ""}
     <p style="margin:12px 0 0"><button class="btn btn-gold" id="emgsGo">${t("emgsGo")}</button></p><p class="muted mini" style="margin:6px 0 0">${t("emgsHow")}</p></div>`;
+}
+/* v1.9: গতকাল কত % ছিল আর আজ কত % (বাংলাদেশ সময়ে দিন ধরে) */
+function ytBox(hist, pct) {
+  const day = (off) => new Date(Date.now() + 6 * 3600e3 + off * 864e5).toISOString().slice(0, 10), y = day(-1);
+  const keys = Object.keys(hist || {}).sort(), before = keys.filter((k) => k <= y), yd = before.length ? hist[before[before.length - 1]] : keys.length ? null : pct;
+  return `<div class="emgs-yt sp-yt"><span>${t("yday")}<b>${yd == null ? "—" : n(yd) + "%"}</b></span><span>${t("tday")}<b>${n(pct)}%</b></span></div>`;
 }
 /* v1.3: টাকা RM-এ — প্রতিটা invoice-এর নিজের রেট (১ RM = ? BDT); রেট না থাকলে js/data.js → CONFIG.myrToBdt */
 const DEFRATE = () => (typeof CONFIG !== "undefined" && +CONFIG.myrToBdt) || 31.5;
@@ -211,7 +218,7 @@ function show(d) {
   const base = CRM.docTypes({ status: d.status, test_type: d.test_type }), need = [...base, ...d.docs.map((x) => x.type).filter((x) => !base.includes(x))], st = (x) => (d.docs.find((y) => y.type === x) || {}).status || "pending";
   const got = need.filter((x) => ["uploaded", "verified"].includes(st(x))), miss = need.filter((x) => !["uploaded", "verified"].includes(st(x))), due = d.pay.total - d.pay.paid, v = d.visa;
   const vd = v ? [[t("vSub"), v.submitted_on], ["Appointment", v.appointment_date], ["Biometrics", v.biometrics_date], ["Interview", v.interview_date], [t("vDec"), v.decision_date]].filter((x) => x[1]) : [];
-  const tabs = [["over", t("tOver")], ["docs", t("tDocs") + (miss.length ? ` <em>${n(miss.length)}</em>` : "")], ["apps", t("tApps")], ...(d.profile ? [["prof", t("tProf") + (profMissing(d.profile) ? " <em>!</em>" : "")]] : []), ...(v || d.emgs ? [["visa", t("tVisa")]] : []), ["pay", t("tPay")], ...((d.classes || []).length ? [["class", t("tClass")]] : [])];
+  const tabs = [["over", t("tOver")], ["docs", t("tDocs") + (miss.length ? ` <em>${n(miss.length)}</em>` : "")], ["apps", t("tApps")], ...(d.profile ? [["prof", t("tProf") + (profMissing(d.profile) ? " <em>!</em>" : "")]] : []), ...(v || d.emgs ? [["visa", t("tVisa")]] : []), ["pay", t("tPay")], ...((d.classes || []).length ? [["class", t("tClass")]] : []), ...((d.assets || []).length ? [["assets", t("tAssets")]] : [])];
   if (!tabs.some((x) => x[0] === TAB)) TAB = "over";
   const P = {
     over: `${CRM.ui.guide("portal2", T.guide[bn() ? 0 : 1], bn() ? "ব্যবহার নির্দেশিকা" : "How to use")}
@@ -228,16 +235,18 @@ function show(d) {
       ${need.map((x) => { const s = st(x), lab = { pending: [t("dPend"), "amber"], uploaded: [t("dUp"), "blue"], verified: [t("dOk"), "green"], rejected: [t("dBad"), "red"] }[s] || [t("dPend"), "amber"];
         return `<div class="sp-row"><div><b>${esc(x)}</b><small>${pill(lab[0], lab[1])}</small></div>${s === "verified" ? "" : `<label class="btn ${s === "uploaded" ? "btn-line" : "btn-primary"} sm">${s === "uploaded" ? t("again") : t("giveFile")}<input type="file" hidden accept=".pdf,.jpg,.jpeg,.png,image/*,application/pdf" data-up="${esc(x)}"></label>`}</div>`; }).join("")}</div>`,
     apps: `<div class="card" id="sp-apps"><h3>${t("appsT")}</h3>${d.apps.map((a) => `<div class="sp-row"><div><b>${esc(a.university || "")}</b><small>${esc([a.course, a.intake, a.country].filter(Boolean).join(" · "))}</small></div>${pill(L2(APP, a.status), tone(K.APP_STATUS, a.status))}</div>`).join("") || `<p class="muted" style="margin:0">${t("noApps")}</p>`}</div>`,
-    visa: `${v ? `<div class="card" id="sp-visa"><h3>${t("visaT")} ${pill(L2(VISA, v.status), tone(K.VISA_STATUS, v.status))}</h3>${vd.map(([l, dt]) => { const x = daysTo(dt); return `<div class="sp-row"><span>${l}</span><b>${fmtD(dt)}${x > 0 && x <= 30 ? ` ${pill(t("daysLeft", { n: n(x) }), "amber")}` : x === 0 ? ` ${pill(t("today"), "red")}` : ""}</b></div>`; }).join("") || `<p class="muted">${t("vDates")}</p>`}</div>` : ""}${emgsCard(d.emgs)}`,
+    visa: `${v ? `<div class="card" id="sp-visa"><h3>${t("visaT")} ${pill(L2(VISA, v.status), tone(K.VISA_STATUS, v.status))}</h3>${vd.map(([l, dt]) => { const x = daysTo(dt); return `<div class="sp-row"><span>${l}</span><b>${fmtD(dt)}${x > 0 && x <= 30 ? ` ${pill(t("daysLeft", { n: n(x) }), "amber")}` : x === 0 ? ` ${pill(t("today"), "red")}` : ""}</b></div>`; }).join("") || `<p class="muted">${t("vDates")}</p>`}</div>` : ""}${emgsCard(d.emgs, d.emgs_hist)}`,
     pay: (() => { const R = payRM(d), left = R.total - R.paid; return `<div class="card" id="sp-pay"><h3>${t("payT")} <span class="muted mini">${t("rmNote")}</span></h3>${d.pay.total > 0 ? `<div class="sp-row"><span>${t("total")}</span><b>${rmTxt(R.total)}</b></div><div class="sp-row"><span>${t("paid")}</span><b style="color:var(--ok)">${rmTxt(R.paid)}</b></div><div class="sp-row"><span>${t("left")}</span><b style="color:${left > 0.009 ? "var(--bad)" : "var(--ok)"}">${left > 0.009 ? rmTxt(left) : t("noneLeft")}</b></div>
       ${R.inv.map((i) => `<div class="sp-inv"><div class="sp-row"><div><b>${t("invT")} ${esc(i.no || "")}</b><small>${esc(i.category || "")} · ${fmtD(i.date)}</small></div><b>${rmTxt(i.netRm)}</b></div>${Array.isArray(i.items) && i.items.length > 1 ? i.items.map((it) => `<div class="sp-row sp-sub"><span>${esc(it.desc || "")}</span><span>${rmTxt(it.rm != null ? it.rm : (+it.amount || 0) / (+i.rate || DEFRATE()))}</span></div>`).join("") : ""}<div class="sp-row sp-sub"><span>${t("paid")}</span><span>${rmTxt(i.paidRm)}${i.netRm - i.paidRm > 0.009 ? ` · <b style="color:var(--bad)">${t("left")} ${rmTxt(i.netRm - i.paidRm)}</b>` : " ✓"}</span></div></div>`).join("")}` : `<p class="muted" style="margin:0">${t("noPay")}</p>`}</div>`; })(),
     prof: profCard(d.profile),
     class: (d.classes || []).map(classCard).join(""),
+    assets: `<div class="card" id="sp-assets"><h3>${t("tAssets")}</h3><p class="muted mini" style="margin:0 0 8px">${t("assetHelp")}</p>${(d.assets || []).map((a) => `<div class="sp-row sp-asset ${a.open ? "" : "locked"}"><div><b>${a.open ? "📘" : "🔒"} ${esc(a.title)}</b><small>${esc([a.course, a.note].filter(Boolean).join(" · "))}</small></div>${a.open ? `<button type="button" class="btn btn-primary sm" data-asset="${esc(a.url || "")}">${t("assetGet")}</button>` : `<span class="sp-lock">${pill("৳" + n(Math.round(a.price || 0)), "amber")}<small>${t("assetPay")}</small></span>`}</div>`).join("")}</div>`,
   };
   root.innerHTML = `${head(`<div class="sp-hello"><h1>${esc(d.name)}</h1><p>Student ID: ${esc(d.sid)}${d.country ? " · " + esc(d.country) : ""}</p></div>`, true)}
     <nav class="sp-tabs"><div>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" class="${k === TAB ? "on" : ""}">${l}</button>`).join("")}</div></nav>
     <div class="sp-body">${P[TAB]}</div><p class="sp-foot">${t("foot", { t: new Date().toLocaleTimeString(bn() ? "bn-BD" : "en-GB", { hour: "2-digit", minute: "2-digit" }) })}</p>`;
   bindHead();
+  root.querySelectorAll("[data-asset]").forEach((b) => (b.onclick = async () => { try { const u = await S.assetOpen(b.dataset.asset); window.open(u, "_blank", "noopener"); } catch (ex) { alert(ex.message); } }));
   root.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { TAB = b.dataset.tab; show(last); if (EMBED) tell({ top: true }); else window.scrollTo({ top: 0, behavior: "smooth" }); }));
   const cred = () => JSON.parse(sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || "[]");
   root.querySelectorAll("[data-up]").forEach((inp) => (inp.onchange = async () => {

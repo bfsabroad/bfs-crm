@@ -124,11 +124,15 @@ CRM.emgsCard = (s) => {
   return `<div class="card"><h3>EMGS (Malaysia visa) ${paid ? pill("fee paid", "green") : pill("fee not paid", "amber")} ${s.emgs_show === false ? pill("hidden from student", "") : ""}</h3>
     ${dlE([["Passport", s.passport_no ? (S.can.docs(s) || mine ? `<span class="mono">${esc(s.passport_no)}</span>` : "•••• (restricted)") : '<span class="late">Not given yet</span>'], ["Nationality", "Bangladesh"],
       ["Progress", s.emgs_found === false ? pill("Not on EMGS yet", "amber") : pct != null ? `<div class="emgs-bar" style="width:160px;margin:0 0 2px"><i style="width:${pct}%"></i></div><b>${pct}%</b> ${esc(s.emgs_status || "")}` : '<span class="muted">Not checked</span>'],
+      ...(pct != null && s.emgs_found !== false ? [["গতকাল → আজ", yt(s)]] : []),
       ["Last checked", s.emgs_checked ? fmtDT(s.emgs_checked) : ""]])}
     <p style="margin:10px 0 0;display:flex;gap:6px;flex-wrap:wrap">${s.passport_no ? `<button class="btn btn-gold sm" data-act="emgsOpen">EMGS official site ↗</button>` : ""}
       ${mine && paid && s.passport_no ? `<button class="btn btn-line sm" data-act="emgsCheck">↻ Update from EMGS</button>` : ""}${mine && paid ? `<button class="btn btn-line sm" data-act="emgsEdit">${ic("edit")} Write progress</button>` : ""}</p>
     <p class="muted mini" style="margin:6px 0 0">${mine ? "You can update the EMGS progress — your name is saved in the student's notes." : "You can open the official page to look."}</p></div>`;
 };
+/* v1.9: গতকাল কত % ছিল, আজ কত % */
+const yt = (s) => { const d = S.emgsDays(s); return `<span class="emgs-yt"><span>গতকাল <b>${d.yesterday == null ? "—" : d.yesterday + "%"}</b></span><span>আজ <b>${d.today == null ? "—" : d.today + "%"}</b></span></span>`; };
+CRM.emgsYT = yt;
 const dlE = (pairs) => `<dl class="dl">${pairs.filter((p) => p[1] != null && p[1] !== "").map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
 CRM.emgsActs = (s) => ({
   emgsOpen: () => openEmgs(s),
@@ -167,6 +171,8 @@ CRM.views.emgs = (root) => {
     { label: "Passport", get: (x) => (x.s.passport_no ? `<span class="mono">${esc(x.s.passport_no)}</span>` : '<span class="late">No passport no.</span>') },
     { label: "University · fee", get: (x) => { const e = S.emgsOf(x.s.pref_university) || {}; return `${esc(x.uni ? x.uni.name : x.s.pref_university || "—")}<small>${e.rm ? rm(e.rm) : ""} · ${x.paid ? pill("paid", "green") : pill("not paid", "amber")}</small>`; } },
     { label: "EMGS progress", get: (x) => (!x.paid ? '<span class="muted">—</span>' : x.s.emgs_found === false ? `${pill("Not on EMGS yet", "amber")}` : x.s.emgs_percent != null ? `${bar(x.s.emgs_percent)}<b>${x.s.emgs_percent}%</b><small>${esc(x.s.emgs_status || "")}</small>` : pill("Not checked", "")) },
+    { label: "গতকাল", cls: "nowrap", get: (x) => { if (!x.paid || x.s.emgs_found === false) return '<span class="muted">—</span>'; const d = S.emgsDays(x.s); return d.yesterday == null ? '<span class="muted">—</span>' : `<b>${d.yesterday}%</b>`; } },
+    { label: "আজ", cls: "nowrap", get: (x) => { if (!x.paid || x.s.emgs_found === false) return '<span class="muted">—</span>'; const d = S.emgsDays(x.s); return d.today == null ? '<span class="muted">—</span>' : `<b>${d.today}%</b>`; } },
     { label: "Checked", get: (x) => (x.s.emgs_checked ? `<small>${fmtDT(x.s.emgs_checked)}</small>` : "—") },
     { label: "Student sees", get: (x) => (!x.paid ? "—" : ctl ? `<label class="sw-mini"><input type="checkbox" data-ch="show" data-id="${x.s.id}" ${x.s.emgs_show !== false ? "checked" : ""}> ${x.s.emgs_show !== false ? "Shown" : "Hidden"}</label>` : x.s.emgs_show !== false ? pill("Shown", "green") : pill("Hidden", "")) },
     { label: "", cls: "right nowrap", get: (x) => (x.s.passport_no ? `<button class="btn btn-line sm" data-act="open" data-id="${x.s.id}" title="Open the official EMGS page (passport number is copied)">EMGS ↗</button>` : "") + (S.can.emgsEdit(x.s) && x.paid && x.s.passport_no ? `<button class="btn btn-line sm" data-act="one" data-id="${x.s.id}" title="Check on EMGS now">↻</button>` : "") + (S.can.emgsEdit(x.s) && x.paid ? `<button class="btn btn-line sm" data-act="man" data-id="${x.s.id}" title="Write manually">${ic("edit")}</button>` : "") },

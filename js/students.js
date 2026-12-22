@@ -40,7 +40,9 @@ async function setStatus(s, to, reason) {
 CRM.bump = async (sid, to) => { const s = S.get("students", sid); if (s && s.status !== "lost" && (rank(to) > rank(s.status) || (to === "visa_approved" && s.status === "visa_rejected"))) await setStatus(s, to); };
 
 /* ---------- list ---------- */
-const F = { q: "", status: "", counsellor: "", country: "", priority: "", source: "", scope: sessionStorage.getItem("bfs-scope") || "" };
+const F = { q: "", status: "", counsellor: "", country: "", priority: "", source: "", scope: sessionStorage.getItem("bfs-scope") || "", view: sessionStorage.getItem("bfs-view") || "all" };
+/* v1.9: তিন ভাগ — নতুন lead (সাড়া দেওয়া হয়নি), আমার processing student, আর বাকি সবাই */
+const VIEWS = { new: ["🆕 New leads", (s) => s.status === "new"], processing: ["⚙️ Processing", (s) => K.PROCESSING.includes(s.status)], all: ["👥 All students", (s) => s.status !== "new"] };
 const TABS = {
   all: ["All", () => true], leads: ["Leads", (s) => K.LEAD.includes(s.status)],
   followup: ["Follow-up due", (s) => s.next_followup && s.next_followup <= today() && active(s)],
@@ -49,7 +51,7 @@ const TABS = {
 };
 CRM.views.students = (root, [tab = "all"]) => {
   const every = S.rows("students"), mine = every.filter(S.can.mine), scope = F.scope || (mine.length ? "mine" : "all"), editAll = S.perm("students_all");
-  const all = scope === "mine" ? mine : every, countries = [...new Set(all.map((s) => s.pref_country).filter(Boolean))].sort();
+  const base = scope === "mine" ? mine : every, view = VIEWS[F.view] ? F.view : "all", all = base.filter(VIEWS[view][1]), countries = [...new Set(all.map((s) => s.pref_country).filter(Boolean))].sort();
   const tabs = Object.keys(TABS).filter((k) => k !== "unassigned" || S.can.assign());
   root.innerHTML = `
     <div class="ph"><div><span class="kicker">Students</span><h1>Students & Leads</h1><p>${scope === "mine" ? `${mine.length} students assigned to you` : `${every.length} students${editAll ? "" : " — you can only change your own"}`}</p></div>
@@ -57,7 +59,8 @@ CRM.views.students = (root, [tab = "all"]) => {
       ${S.can.addStudent() ? `<button class="btn btn-line" data-act="import">${ic("up")} Import leads</button><button class="btn btn-primary" data-act="new">${ic("plus")} New lead / student</button>` : ""}</div></div>
     ${CRM.ui.guide("students", ["শুরুতে <b>আমার students</b> দেখায় — যারা আপনাকে assign করা (একজন student একাধিক জনকে assign করা যায়)।", `<b>সব students</b> চাপলে অফিসের সবাইকে দেখতে পাবেন${editAll ? "" : ", কিন্তু শুধু দেখা যাবে; বদলাতে পারবেন শুধু নিজের assign করা student"}।`, "নতুন lead: <b>New lead / student</b>। Facebook/Excel থেকে একসাথে: <b>Import leads</b>।", "নাম, ফোন, Student ID বা পাসপোর্ট দিয়ে খুঁজুন; উপরের ট্যাব আর ফিল্টার দিয়ে ছোট করুন।", "কোনো সারিতে ক্লিক করলে student-এর প্রোফাইল খোলে।"])}
     <div class="scope"><button type="button" data-act="scope" data-v="mine" class="${scope === "mine" ? "on" : ""}">আমার students (${mine.length})</button><button type="button" data-act="scope" data-v="all" class="${scope === "all" ? "on" : ""}">সব students (${every.length})${editAll ? "" : " · শুধু দেখা"}</button></div>
-    <div class="tabs">${tabs.map((k) => `<a href="#/students/${k}" class="${k === tab ? "on" : ""}">${TABS[k][0]} <em>${all.filter(TABS[k][1]).length}</em></a>`).join("")}</div>
+    <div class="views">${Object.keys(VIEWS).map((k) => `<button type="button" data-act="view" data-v="${k}" class="${k === view ? "on" : ""} v-${k}">${VIEWS[k][0]} <em>${base.filter(VIEWS[k][1]).length}</em></button>`).join("")}</div>
+    ${view === "new" ? `<p class="muted mini views-help">নতুন lead-এ সাড়া দিলে (ফোন / মেসেজ) <b>✓ সাড়া দিয়েছি</b> চাপুন — student “Contacted” হয়ে <b>All students</b>-এ চলে যাবে।</p>` : view === "processing" ? `<p class="muted mini views-help">${scope === "mine" ? "আপনার যেসব student-এর ফাইল চলছে" : "অফিসের সব চলমান ফাইল"} — Documents, Application, Offer, Visa।</p>` : `<div class="tabs">${tabs.map((k) => `<a href="#/students/${k}" class="${k === tab ? "on" : ""}">${TABS[k][0]} <em>${all.filter(TABS[k][1]).length}</em></a>`).join("")}</div>`}
     <div class="filters"><div class="searchbox">${ic("search")}<input id="q" placeholder="Name, phone, ID, passport…" value="${esc(F.q)}"></div>
       <select data-ch="f" data-k="status"><option value="">All status</option>${opts(K.STATUS.map((a) => [a[0], a[1]]), F.status)}</select>
       <select data-ch="f" data-k="counsellor"><option value="">All counsellors</option>${opts(counsellors(), F.counsellor)}</select>
@@ -72,7 +75,7 @@ CRM.views.students = (root, [tab = "all"]) => {
     <div id="list"></div>`;
   const filtered = () => {
     const q = F.q.toLowerCase().trim();
-    return all.filter(TABS[tab] ? TABS[tab][1] : () => true).filter((s) => (!F.status || s.status === F.status) && (!F.counsellor || s.counsellor_id === F.counsellor) && (!F.country || s.pref_country === F.country) && (!F.priority || s.priority === F.priority) && (!F.source || s.source === F.source)
+    return all.filter(view === "all" && TABS[tab] ? TABS[tab][1] : () => true).filter((s) => (!F.status || s.status === F.status) && (!F.counsellor || s.counsellor_id === F.counsellor) && (!F.country || s.pref_country === F.country) && (!F.priority || s.priority === F.priority) && (!F.source || s.source === F.source)
       && (!q || [s.name, S.phoneOf(s), S.can.contact(s) ? s.whatsapp : "", s.sid, s.passport_no, s.email].some((v) => String(v || "").toLowerCase().includes(q))))
       .sort((a, b) => (tab === "followup" ? a.next_followup.localeCompare(b.next_followup) : String(b.created_at).localeCompare(String(a.created_at))));
   };
@@ -83,6 +86,7 @@ CRM.views.students = (root, [tab = "all"]) => {
       ...(bulk ? [{ label: "", cls: "pick-c", get: (s) => `<label class="pick" data-act="pick" data-id="${esc(s.id)}"><input type="checkbox" ${PICK.has(s.id) ? "checked" : ""} aria-label="select"></label>` }] : []),
       { label: "ID", get: (s) => `<span class="mono">${esc(s.sid)}</span>` },
       { label: "Student", get: (s) => `<div class="cell-u">${av(s.name, "", s.photo)}<div><b>${esc(s.name)}</b><small>${S.can.contact(s) ? esc(s.phone || "") : '<span class="muted">📵 number hidden</span>'}</small></div></div>` },
+      ...(view === "new" ? [{ label: "", cls: "nowrap", get: (s) => (S.can.editStudent(s) ? `<button type="button" class="btn btn-primary sm" data-act="responded" data-id="${esc(s.id)}">${ic("check")} সাড়া দিয়েছি</button>` : `<span class="muted mini">শুধু দেখা</span>`) }] : []),
       { label: "Country / University", get: (s) => `${esc(s.pref_country || "—")}<small>${esc(s.pref_university || "")}</small>` },
       { label: "Status", get: (s) => stPill(s.status) }, { label: "Priority", get: (s) => priPill(s.priority) },
       { label: "Counsellor", get: (s) => (s.counsellor_id ? esc(S.uname(s.counsellor_id)) : pill("Unassigned", "red")) + ((s.team_ids || []).length ? `<small>+ ${(s.team_ids || []).map((u) => esc(S.uname(u))).join(", ")}</small>` : "") + (scope === "all" && !editAll && !S.can.mine(s) ? ` ${pill("view only", "")}` : "") },
@@ -107,6 +111,9 @@ CRM.views.students = (root, [tab = "all"]) => {
       try { const n = await S.portalBulkOff(ids); PICK.clear(); toast(`${n} জনের পোর্টাল বন্ধ হয়েছে`, "ok"); rerender(); } catch (ex) { toast(ex.message, "bad"); } },
     new: () => newStudent(), import: importLeads,
     scope: (el) => { F.scope = el.dataset.v; sessionStorage.setItem("bfs-scope", F.scope); rerender(); },
+    view: (el) => { F.view = el.dataset.v; sessionStorage.setItem("bfs-view", F.view); if (location.hash !== "#/students") go("#/students"); else rerender(); },
+    responded: async (el, ev) => { ev.stopPropagation(); const s = S.get("students", el.dataset.id); if (!s) return; el.disabled = true;
+      try { await setStatus(s, "contacted", "lead responded"); toast(`${s.name} → All students`, "ok"); rerender(); } catch (ex) { toast(ex.message, "bad"); el.disabled = false; } },
     export: () => exportXlsx("students-" + today(), filtered().map(flat)),
   });
 };

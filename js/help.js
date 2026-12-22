@@ -16,6 +16,8 @@ const DAILY = {
   teacher: ["প্রতি ক্লাসের শুরুতে Attendance নিন।", "Test নিলে সেদিনই নাম্বার তুলুন।", "যে ছাত্র পরপর অনুপস্থিত, তার কথা Manager-কে জানান।", "My tasks দেখুন।"],
   accounts: ["টাকা নিলে সাথে সাথে payment তুলে receipt দিন।", "Finance → Due collection-এ কার কত বাকি দেখে তাগাদা দিন।", "দিনের খরচ Expense-এ লিখুন।", "মাস শেষে Summary থেকে আয়-ব্যয়ের PDF নামান।"],
   staff: ["Tasks → My tasks-এ নিজের কাজ দেখুন।", "কাজ শুরু করলে “In Progress”, জমা দিলে “In Review” করুন।", "কমেন্টে আপডেট আর লিংক লিখুন।", "Manager feedback দেখে প্রয়োজনে আবার করুন।"],
+  video_editor: ["Tasks-এ আপনাকে দেওয়া video-র কাজ দেখুন আর শেষ হলে Completed করুন।", "দিনের শেষে Daily progress-এ কয়টা video edit শেষ করলেন সেই সংখ্যা দিন, আর Extra tasks-এ বাকি কাজ লিখুন।"],
+  designer: ["Tasks-এ আপনাকে দেওয়া design-এর কাজ দেখুন আর শেষ হলে Completed করুন।", "দিনের শেষে Daily progress-এ কয়টা design শেষ করলেন সেই সংখ্যা দিন, আর Extra tasks-এ বাকি কাজ লিখুন।"],
 };
 
 const SEC = [
