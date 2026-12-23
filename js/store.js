@@ -19,7 +19,7 @@ let CAT = { countries: [], unis: [], fees: {}, progs: {} };
 const K = {
   STATUS, TOP,
   LEAD: ["new", "contacted", "counselled"], PROCESSING: ["docs_pending", "applied", "offer", "visa", "visa_approved", "visa_rejected"],
-  SOURCES: ["Facebook", "Website", "WhatsApp", "Referral", "Walk-in", "Phone Call", "Other"],
+  SOURCES: ["Facebook", "Website", "WhatsApp", "Referral", "Office visit", "Walk-in", "Phone Call", "Other"],
   PRIORITY: [["hot", "Hot"], ["warm", "Warm"], ["cold", "Cold"]],
   get COUNTRIES() { return [...BASE_COUNTRIES, ...CAT.countries.filter((c) => !BASE_COUNTRIES.includes(c)), "Other"]; },
   LEVELS: ["Foundation", "Diploma", "Bachelor", "Masters", "PhD"],
@@ -702,6 +702,20 @@ async function setFollowup(id, date) {
   return r;
 }
 /* Application জমা → status নিজে থেকে "Application Submitted" (আগে থাকলে পিছায় না) */
+/* v1.11: Malaysia-র university যোগ হলে student-এর EMGS ফি-র invoice নিজে থেকে হয় (শুধু কত টাকা দিতে হবে)।
+   আগে থেকে EMGS invoice থাকলে নতুন হয় না; অটো-invoice-এ কোনো পেমেন্ট না হলে নতুন university-র ফি দিয়ে আপডেট হয়। */
+async function emgsInvoice(id, uni, rm, rate) {
+  rm = Math.round(+rm * 100) / 100; rate = +rate; if (!(rm >= 100 && rm <= 20000) || !(rate >= 1 && rate <= 200)) return null;
+  const amt = Math.round(rm * rate * 100) / 100, u = String(uni || "").slice(0, 120), items = [{ desc: "EMGS Fee — " + u, rm, amount: amt }], note = "Auto: " + u;
+  if (LIVE) { const { data, error } = await sb.rpc("emgs_invoice", { p_student: id, p_uni: u, p_rm: rm, p_rate: rate });
+    if (error) { if (/could not find|does not exist|schema cache/i.test(error.message || "")) throw new Error("EMGS invoice: Admin-কে update-v1.11 SQL চালাতে বলুন"); fail(error); }
+    try { cache.invoices = await fetchAll("invoices"); } catch (e) {}
+    return data; }
+  const inv = cache.invoices.filter((i) => i.student_id === id && /emgs/i.test(i.category || "")).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  if (inv) { if (!/^Auto:/.test(inv.note || "") || cache.payments.some((p) => p.invoice_id === inv.id)) return inv.no;
+    await set("invoices", inv.id, { total: amt, rate, items, note }); return inv.no; }
+  const r = await add("invoices", { student_id: id, category: "EMGS Fee", total: amt, discount: 0, rate, items, note }); return r.no;
+}
 async function progressApplied(id) {
   const r = raw("students", id), ord = STATUS.map((a) => a[0]);
   if (LIVE) { const { data, error } = await sb.rpc("progress_applied", { p_student: id });
@@ -922,7 +936,7 @@ async function portalBulkOff(ids) {
   return n;
 }
 CRM.S = {
-  LIVE, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, progressApplied, setFollowup, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
+  LIVE, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, progressApplied, emgsInvoice, setFollowup, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
   get me() { return me; },
   get recovery() { return recovery; }, set recovery(v) { recovery = v; }, get authError() { return authError; },
   rows: (t) => cache[t].filter((r) => visible(t, r)),

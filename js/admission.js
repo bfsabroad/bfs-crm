@@ -32,7 +32,9 @@ function appForm(row, student_id) {
       if (d.submitted_on && d.deadline && d.submitted_on > d.deadline && !(await confirmBox("The submission date is after the deadline. Save anyway?"))) return false;
       if (d.offer_date && d.submitted_on && d.offer_date < d.submitted_on) throw new Error("Offer date cannot be before the submission date");
       if (d.deposit_amount && d.tuition_fee && d.deposit_amount > d.tuition_fee) throw new Error("Deposit cannot be more than the tuition fee");
+      const uniChg = !row || row.university !== d.university || row.country !== d.country;   // সেভের আগে দেখা (সেভের পর row-ও বদলে যায়)
       if (row) await S.set("applications", row.id, d); else await S.add("applications", { ...d, student_id: sid });
+      if (uniChg) await CRM.emgsAutoInvoice(sid, d.country, d.university);
       if (!row || row.status !== d.status) S.log(row ? "update" : "create", "application", row ? row.id : null, `${sName(sid).sid} ${d.university}: ${lab(K.APP_STATUS, d.status)}`);
       if (APP_BUMP[d.status]) await CRM.bump(sid, APP_BUMP[d.status]);
     } });
@@ -67,11 +69,23 @@ function visaForm(row, student_id) {
 }
 CRM.forms.application = appForm; CRM.forms.visa = visaForm;
 
+/* v1.11: EMGS ফি — invoice থেকে: কত দিতে হবে, কত দিয়েছে, পুরো দিলে "Paid" */
+function emgsBox(s) {
+  const inv = S.rows("invoices").filter((i) => i.student_id === s.id && /emgs/i.test(i.category || "")).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  if (!inv) return "";
+  const net = (inv.total || 0) - (inv.discount || 0), paid = S.rows("payments").filter((p) => p.invoice_id === inv.id).reduce((t, p) => t + (p.refund ? -p.amount : p.amount), 0);
+  const rate = +inv.rate > 0 ? +inv.rate : 0, rm = (n) => (rate ? "RM " + Math.round(n / rate).toLocaleString("en-IN") + " · " : "") + money(n);
+  const done = net > 0 && paid >= net, uni = String(inv.note || "").replace(/^Auto:\s*/, "") || ((inv.items || [])[0] || {}).desc || "";
+  return `<div class="card emgs-fee ${done ? "ok" : ""}"><h3>EMGS fee ${done ? pill("✓ EMGS fee paid", "green") : pill(paid > 0 ? "Partly paid" : "Not paid yet", paid > 0 ? "amber" : "red")}</h3>
+    <p style="margin:0">Invoice <b class="mono">${esc(inv.no || "")}</b>${uni ? ` · ${esc(uni)}` : ""}</p>
+    <p class="muted" style="margin:4px 0 0">To pay: <b>${rm(net)}</b> · Paid: <b>${money(paid)}</b>${done ? "" : ` · Due: <b>${money(Math.max(0, net - paid))}</b>`}</p></div>`;
+}
 /* ---------- inside the student profile ---------- */
 P.admission = (el, s, edit) => {
   const apps = S.rows("applications").filter((a) => a.student_id === s.id), vis = S.rows("visas").filter((v) => v.student_id === s.id);
   el.innerHTML = `${CRM.ui.guide("adm", ["<b>Add</b> দিয়ে আবেদন যোগ করুন: দেশ বাছলে সেই দেশের university-র তালিকা আসে; না থাকলে “Other” বেছে নাম লিখুন (তালিকায় যোগ হয়ে যাবে)।", "Status বদলালে student-এর যাত্রাপথ নিজে এগোয়: Submitted → আবেদন জমা, Offer → Offer পাওয়া গেছে।", "ভিসার জন্য <b>Start file</b>। মালয়েশিয়া হলে <b>EMGS fee paid</b> টিক দিন; EMGS-এর % নিজে থেকে আসে, দেখুন বাম মেনুর <b>EMGS</b> পেজে।", "কোনো আবেদন/ভিসা-তে ক্লিক করলে বদলানো যায় (শুধু নিজের assign করা student-এর)।"])}<div class="grid2"><div class="card"><h3>University applications ${edit ? `<button class="btn btn-primary sm" data-act="newApp">${ic("plus")} Add</button>` : ""}</h3>
       ${apps.map((a) => `<div class="rowcard" data-act="app" data-id="${a.id}"><div><b>${esc(a.university)}</b><small>${esc([a.course, a.intake, a.country].filter(Boolean).join(" · "))}</small><small>${a.app_ref ? "ID " + esc(a.app_ref) + " · " : ""}Deadline ${fmtD(a.deadline)}${a.tuition_fee ? " · Tuition " + money(a.tuition_fee) : ""}${a.deposit_amount ? " · Deposit " + money(a.deposit_amount) : ""}</small></div>${aPill(a.status)}</div>`).join("") || '<div class="empty">No application yet.</div>'}</div>
+    ${emgsBox(s)}
     <div class="card"><h3>Visa processing ${edit ? `<button class="btn btn-primary sm" data-act="newVisa">${ic("plus")} Start file</button>` : ""}</h3>
       ${vis.map((v) => `<div class="rowcard" data-act="visa" data-id="${v.id}"><div><b>${esc(v.country || "Visa")} visa</b><small>Submitted ${fmtD(v.submitted_on)} · Biometrics ${fmtD(v.biometrics_date)} · Decision ${fmtD(v.decision_date)}</small><small>${v.country === "Malaysia" && s.emgs_percent != null ? `EMGS <b>${s.emgs_percent}%</b>${s.emgs_status ? " — " + esc(s.emgs_status) : ""} · ` : ""}Responsible: ${esc(S.uname(v.owner_id))}${v.refusal_reason ? " · Refusal: " + esc(v.refusal_reason) : ""}</small></div>${vPill(v.status)}</div>`).join("") || '<div class="empty">Visa file not started.</div>'}</div></div>`;
   on(el, { newApp: () => appForm(null, s.id), newVisa: () => visaForm(null, s.id), app: (t) => edit && appForm(S.get("applications", t.dataset.id)), visa: (t) => edit && visaForm(S.get("visas", t.dataset.id)) });

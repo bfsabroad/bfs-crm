@@ -9,8 +9,8 @@ const shift = (d, n) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDa
 const PURPOSE = ["EMGS", "IELTS", "Registration", "Application / Service", "Visa", "Other"];
 
 /* কোন পদে কোন ঘর */
-const COUNTERS = { counselling: "আজ কতজন student-কে counselling করেছেন", classes: "কয়টা class নিয়েছেন", attended: "class-এ মোট কতজন student ছিল", homework: "কয়টা homework চেক করেছেন", mocks: "কয়টা mock test চেক করেছেন", videos: "কয়টা video edit শেষ করেছেন", designs: "কয়টা design শেষ করেছেন" };
-const SHORT = { counselling: "Counselling", classes: "Class", attended: "Present", homework: "Homework", mocks: "Mock test", videos: "Video", designs: "Design" };
+const COUNTERS = { counselling: "আজ কতজন student-কে counselling করেছেন", newleads: "New leads talked to today", classes: "কয়টা class নিয়েছেন", attended: "class-এ মোট কতজন student ছিল", homework: "কয়টা homework চেক করেছেন", mocks: "কয়টা mock test চেক করেছেন", videos: "কয়টা video edit শেষ করেছেন", designs: "কয়টা design শেষ করেছেন" };
+const SHORT = { counselling: "Counselling", newleads: "New leads", classes: "Class", attended: "Present", homework: "Homework", mocks: "Mock test", videos: "Video", designs: "Design" };
 const LISTS = { payments: "Payment collection", tuition: "Tuition fee collection", docs: "Documents collection", apps: "Application submission" };
 function partsOf(role) {
   if (role === "teacher") return { c: ["classes", "attended", "homework", "mocks"], l: ["payments"] };
@@ -18,9 +18,9 @@ function partsOf(role) {
   if (role === "designer") return { c: ["designs"], l: [] };
   if (role === "staff") return { c: ["videos", "designs"], l: [] };
   if (role === "accounts") return { c: [], l: ["payments", "tuition"] };
-  return { c: ["counselling"], l: ["payments", "tuition", "docs", "apps"] };
+  return { c: ["counselling", "newleads"], l: ["payments", "tuition", "docs", "apps"] };
 }
-const blank = () => ({ counselling: 0, classes: 0, attended: 0, homework: 0, mocks: 0, videos: 0, designs: 0, payments: [], tuition: [], docs: [], apps: [], extra: [] });
+const blank = () => ({ counselling: 0, newleads: 0, classes: 0, attended: 0, homework: 0, mocks: 0, videos: 0, designs: 0, payments: [], tuition: [], docs: [], apps: [], extra: [] });
 const fromRow = (r) => { const d = { ...blank(), ...((r && r.data) || {}) }; if (r && !r.data && r.text) d.extra = [r.text]; return JSON.parse(JSON.stringify(d)); };
 const sumAmt = (a) => (a || []).reduce((t, x) => t + (+x.amount || 0), 0);
 const docN = (d) => d.docs.reduce((t, x) => t + (+x.count || 0), 0);
@@ -104,7 +104,7 @@ function adminView(day, whoId) {
   const k = (l, v) => `<div class="pg-kpi"><small>${l}</small><b>${v}</b></div>`;
   return `<div class="card"><h3><span>সবার কাজ — ${fmtD(day)} <span class="muted mini">${done} / ${staff.length} জন জমা দিয়েছেন</span></span>
       <span><a class="btn btn-line" href="#/progress/${shift(day, -1)}">← আগের দিন</a> <input type="date" id="pg-day" class="input" style="width:auto;display:inline-block" value="${day}" max="${today()}"> ${day < today() ? `<a class="btn btn-line" href="#/progress/${shift(day, 1)}">পরের দিন →</a>` : ""}</span></h3>
-    <div class="pg-kpis">${k("Counselling", tot((d) => +d.counselling || 0))}${k("Payment collection", money(tot((d) => sumAmt(d.payments))))}${k("Tuition fee", money(tot((d) => sumAmt(d.tuition))))}${k("Documents", tot(docN))}${k("Applications", tot((d) => d.apps.length))}</div>
+    <div class="pg-kpis">${k("Counselling", tot((d) => +d.counselling || 0))}${k("New leads talked", tot((d) => +d.newleads || 0))}${k("Payment collection", money(tot((d) => sumAmt(d.payments))))}${k("Tuition fee", money(tot((d) => sumAmt(d.tuition))))}${k("Documents", tot(docN))}${k("Applications", tot((d) => d.apps.length))}</div>
     ${staff.map((u) => { const d = by.get(u.id); return `<details class="cmt"><summary>${av(u.name, "sm")} <b><a href="#/progress/${day}/${u.id}">${esc(u.name)}</a></b> <span class="muted mini">${esc(S.ROLES[u.role] || u.role)}</span> ${d ? chips(d) : '<span class="late">জমা দেননি</span>'}</summary>${d ? detail(d) : ""}</details>`; }).join("") || '<p class="muted mini">কোনো কর্মী নেই।</p>'}</div>`;
 }
 

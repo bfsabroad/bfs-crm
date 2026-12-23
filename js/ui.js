@@ -209,11 +209,11 @@ function shrinkImage(file, size = 200) {
 }
 const bars = (pairs) => { const mx = Math.max(1, ...pairs.map((p) => p[1])); return pairs.map(([l, n, txt]) => `<div class="bar"><span>${esc(l)}</span><i><em style="width:${(n / mx) * 100}%"></em></i><b>${esc(txt ?? n)}</b></div>`).join("") || '<p class="muted">No data yet</p>'; };
 
-/* "ব্যবহার নির্দেশিকা" — প্রতিটা পেজের উপরে ছোট ভাঁজ-করা বাক্স। কেউ বন্ধ করলে পরে বন্ধই থাকে (এই ব্রাউজারে) */
+/* "ব্যবহার নির্দেশিকা" — প্রতিটা পেজের উপরে ছোট ভাঁজ-করা বাক্স। সবসময় বন্ধ থাকে; কেউ চাইলে চাপ দিয়ে খোলে (পরের বার আবার বন্ধ) */
 const GKEY = "bfs-guide-closed";
 const gClosed = () => { try { return JSON.parse(localStorage.getItem(GKEY) || "[]"); } catch (e) { return []; } };
 function guide(key, items, title = "ব্যবহার নির্দেশিকা") {
-  return `<details class="guide" data-g="${esc(key)}" ${gClosed().includes(key) ? "" : "open"}><summary>📘 ${esc(title)}</summary><ol>${items.map((x) => `<li>${x}</li>`).join("")}</ol></details>`;
+  return `<details class="guide" data-g="${esc(key)}"><summary>📘 ${esc(title)}</summary><ol>${items.map((x) => `<li>${x}</li>`).join("")}</ol></details>`;
 }
 document.addEventListener("toggle", (e) => {
   const d = e.target; if (!d.matches || !d.matches("details.guide")) return;
