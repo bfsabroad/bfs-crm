@@ -45,6 +45,25 @@ CRM.emgsAutoInvoice = async (sid, country, uni) => {
   try { const no = await S.emgsInvoice(sid, e.uni || uni, e.rm, rate); if (no) toast(`EMGS fee RM ${Math.round(e.rm).toLocaleString("en-IN")} (${e.uni || uni}) → invoice ${no}`, "ok"); }
   catch (ex) { toast(ex.message, "bad"); }
 };
+/* একই ফোন / WhatsApp নাম্বারে দ্বিতীয় Student ID হবে না — alert দেখায়, চাইলে আগের student খোলে */
+async function dupBlock(d, self) {
+  for (const k of ["phone", "whatsapp"]) {
+    if (!d[k] || (self && String(d[k]) === String(self[k] || ""))) continue;
+    const dup = await S.dupStudent(d[k], self && self.sid); if (!dup) continue;
+    const sid = dup.split(" — ")[0], ex = S.rows("students").find((x) => x.sid === sid);
+    toast(`Duplicate number — ${dup}`, "bad");
+    const open = await new Promise((res) => {
+      const m = modal("⚠️ Duplicate number", `<div class="dup-alert"><p>This number <b class="mono">${esc(d[k])}</b> is already saved for:</p><p class="dup-who"><b>${esc(dup)}</b></p>
+        <p class="muted">A second Student ID cannot be created with the same number. ${ex ? "Open that student instead." : "Ask that student's counsellor or the Admin."}</p></div>
+        <div class="modal-f"><button class="btn btn-line" data-no>Close</button>${ex ? `<button class="btn btn-primary" data-yes>Open ${esc(sid)}</button>` : ""}</div>`);
+      m.body.querySelector("[data-no]").onclick = () => { m.close(); res(false); };
+      const y = m.body.querySelector("[data-yes]"); if (y) y.onclick = () => { m.close(); res(true); };
+    });
+    if (open && ex) { go("#/student/" + ex.id); return "open"; }
+    return "stop";
+  }
+  return null;
+}
 const malayApp = (sid) => S.rows("applications").some((a) => a.student_id === sid && a.country === "Malaysia");
 CRM.bump = async (sid, to) => { const s = S.get("students", sid); if (s && s.status !== "lost" && (rank(to) > rank(s.status) || (to === "visa_approved" && s.status === "visa_rejected"))) await setStatus(s, to); };
 
@@ -208,8 +227,7 @@ const FULL = (s = {}) => [
 ];
 function newStudent() {
   formModal({ title: "New lead / student", fields: QUICK(), saveLabel: "Add", onSave: async (d) => {
-    const dup = await S.dupStudent(d.phone);
-    if (dup && !(await confirmBox(`This phone number is already in the CRM: ${dup}. Add a second record anyway?`, "Add anyway"))) return false;
+    const dupR = await dupBlock(d); if (dupR === "open") return; if (dupR) return false;
     if (!(await checkPref(d))) return false;
     await readUni(d, "pref_country", "pref_university");
     const { note, ...rest } = d;
@@ -285,6 +303,7 @@ CRM.views.student = (root, [id, tab = "overview"]) => {
       if ("counsellor_id" in d) { d.team_ids = (d.team_ids || []).filter((u) => u !== d.counsellor_id);
         if (!S.can.assign() && d.counsellor_id !== s.counsellor_id && !(await confirmBox("You are transferring this student to another counsellor. You may lose access. Continue?"))) return false; if (d.counsellor_id !== s.counsellor_id) S.log("transfer", "student", s.id, `${s.sid} → ${S.uname(d.counsellor_id)}`); }
       if (!S.can.contact(s)) { delete d.phone; delete d.whatsapp; }       // নাম্বার দেখতে না পেলে বদলাতেও পারবেন না
+      { const dupR = await dupBlock(d, s); if (dupR === "open") return; if (dupR) return false; }
       if ("next_followup" in d) { const fu = d.next_followup || null; delete d.next_followup; if (fu !== (s.next_followup || null)) await S.setFollowup(s.id, fu); }
       const uniNew = ("pref_university" in d && d.pref_university !== s.pref_university) || ("pref_country" in d && d.pref_country !== s.pref_country);
       await S.set("students", s.id, d); S.log("update", "student", s.id, s.sid);

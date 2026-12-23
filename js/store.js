@@ -560,11 +560,11 @@ async function changePassword(pw) { if (pw === DEMO_PW) throw new Error("Choose 
   if (!LIVE) return set("profiles", me.id, { pw: hashPw(pw), must_change: false });
   const { error } = await sb.auth.updateUser({ password: pw }); fail(error);
   const r = await sb.rpc("password_changed"); fail(r.error); me.must_change = false; }
-async function dupStudent(phone) {
+async function dupStudent(phone, exceptSid) {   // exceptSid: Edit-এর সময় নিজেকে বাদ দিয়ে খোঁজে
   const d = String(phone || "").replace(/\D/g, "").slice(-10); if (d.length < 7) return null;
-  const local = cache.students.find((s) => [s.phone, s.whatsapp].some((p) => String(p || "").replace(/\D/g, "").slice(-10) === d));
+  const local = cache.students.find((s) => s.sid !== exceptSid && [s.phone, s.whatsapp].some((p) => String(p || "").replace(/\D/g, "").slice(-10) === d));
   if (local) return `${local.sid} — ${local.name}`;
-  if (LIVE) { const { data } = await sb.rpc("dup_student", { p: d }); if (data) return data; }
+  if (LIVE) { const { data } = await sb.rpc("dup_student", { p: d }); if (data && !(exceptSid && String(data).startsWith(exceptSid + " "))) return data; }
   return null;
 }
 /* ---------- Student portal: student নিজের ID + PIN দিয়ে শুধু নিজের অগ্রগতি দেখে (কোনো ফাইল বা অন্যের তথ্য নয়) ---------- */
