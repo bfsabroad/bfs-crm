@@ -430,7 +430,9 @@ const devToken = () => { let t = ""; try { t = localStorage.getItem("bfscrm-devi
 const devLabel = () => { const u = navigator.userAgent; return (/(iPhone|iPad|Android|Windows|Mac OS X|Linux)/.exec(u) || ["Device"])[0] + " · " + ((/(Edg|Chrome|Firefox|Safari)\/[\d.]+/.exec(u) || [""])[0]); };
 const demoTrusted = (uid) => { try { return (JSON.parse(localStorage.getItem(LS + "devices") || "{}")[uid] || []).includes(devToken()); } catch (e) { return false; } };
 const demoTrust = (uid) => { const all = JSON.parse(localStorage.getItem(LS + "devices") || "{}"); all[uid] = [...new Set([...(all[uid] || []), devToken()])]; localStorage.setItem(LS + "devices", JSON.stringify(all)); };
-async function deviceCheck() { const { data, error } = await sb.rpc("device_check", { p_token: devToken() }); if (error) { if (/function .* does not exist|Could not find/i.test(error.message)) return { state: "ok" }; throw new Error(error.message); } return data || { state: "ok" }; }
+/* v1.9: ইমেইল-কোড দিয়ে ডিভাইস যাচাই বন্ধ — শুধু পাসওয়ার্ড দিয়ে login */
+async function deviceCheck() { return { state: "ok" }; }
+async function deviceCheckOld() { const { data, error } = await sb.rpc("device_check", { p_token: devToken() }); if (error) { if (/function .* does not exist|Could not find/i.test(error.message)) return { state: "ok" }; throw new Error(error.message); } return data || { state: "ok" }; }
 async function needDevice() { const v = await deviceCheck(); if (v.state === "need") { pendingVerify = v; const e = new Error("verify"); e.verify = v; throw e; } }
 let demoCode = "";
 async function deviceSend() {
@@ -497,7 +499,7 @@ async function login(a, password) {
     const u = cache.profiles.find((p) => p.email === toEmail(a));
     if (!u || u.pw !== hashPw(password || "")) throw new Error("Wrong login ID or password");
     if (!u.active) throw new Error("This account is disabled. Ask the Admin.");
-    if (u.verify_email && !demoTrusted(u.id)) { demoPending = u; const e = new Error("verify"); e.verify = { state: "need", email: mask(u.verify_email) }; pendingVerify = e.verify; throw e; }
+    if (false && u.verify_email && !demoTrusted(u.id)) { demoPending = u; const e = new Error("verify"); e.verify = { state: "need", email: mask(u.verify_email) }; pendingVerify = e.verify; throw e; }
     me = u; sessionStorage.setItem(LS + "me", me.id);
   }
   await claimSession();
