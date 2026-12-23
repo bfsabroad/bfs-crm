@@ -18,6 +18,7 @@ function partsOf(role) {
   if (role === "designer") return { c: ["designs"], l: [] };
   if (role === "staff") return { c: ["videos", "designs"], l: [] };
   if (role === "accounts") return { c: [], l: ["payments", "tuition"] };
+  if (role === "developer") return { c: ["counselling", "newleads", "videos", "designs"], l: ["payments", "tuition", "docs", "apps"] };   // Developer + Editor/Designer একই মানুষ: আগের অংশ + video/design
   return { c: ["counselling", "newleads"], l: ["payments", "tuition", "docs", "apps"] };
 }
 const blank = () => ({ counselling: 0, newleads: 0, classes: 0, attended: 0, homework: 0, mocks: 0, videos: 0, designs: 0, payments: [], tuition: [], docs: [], apps: [], extra: [] });
