@@ -683,10 +683,33 @@ async function lookupSid(sid) {
   if (LIVE) { const { data, error } = await sb.rpc("student_lookup", { p_sid: n }); if (!error && data) return data; }
   return null;
 }
+/* v1.9: Follow-up তারিখ — নিজের student (main/team/যিনি তুলেছেন) বা উপরের পদের যে কেউ বদলাতে পারেন।
+   database চুপচাপ না মানলে (0 row) আর "সেভ হয়েছে" ভান করে না — error দেখায় */
+async function setFollowup(id, date) {
+  const d = date || null, r = raw("students", id);
+  if (LIVE) {
+    const { error } = await sb.rpc("set_followup", { p_student: id, p_date: d });
+    if (error) {
+      if (!/could not find|does not exist|schema cache/i.test(error.message || "")) fail(error);
+      const { data, error: e2 } = await sb.from("students").update({ next_followup: d }).eq("id", id).select("id"); fail(e2);
+      if (!data || !data.length) throw new Error("Follow-up তারিখ সেভ হয়নি — database অনুমতি দেয়নি। Admin-কে update-v1.9 SQL চালাতে বলুন");
+    }
+  }
+  if (r) r.next_followup = d;
+  if (!LIVE) save("students");
+  return r;
+}
 /* Application জমা → status নিজে থেকে "Application Submitted" (আগে থাকলে পিছায় না) */
 async function progressApplied(id) {
   const r = raw("students", id), ord = STATUS.map((a) => a[0]);
-  if (LIVE) { const { data, error } = await sb.rpc("progress_applied", { p_student: id }); fail(error); if (r && data) r.status = data; return data; }
+  if (LIVE) { const { data, error } = await sb.rpc("progress_applied", { p_student: id });
+    if (!error) { if (r && data) r.status = data; return data; }
+    if (!/could not find|does not exist|schema cache/i.test(error.message || "") || !r) fail(error);
+    // v1.9 SQL না বসলে: নিজের student হলে সরাসরি status বদলায়
+    if (r.status === "lost" || ord.indexOf(r.status) >= ord.indexOf("applied")) return r.status;
+    const from = r.status; await set("students", id, { status: "applied" });
+    await add("notes", { student_id: id, type: "status", text: `Application submitted (from ${me.name}'s daily progress) — status: ${from} → applied` }).catch(() => {});
+    return "applied"; }
   if (!r || r.status === "lost" || ord.indexOf(r.status) >= ord.indexOf("applied")) return r && r.status;
   const from = r.status; r.status = "applied"; save("students");
   cache.notes.push({ id: uuid(), created_at: new Date().toISOString(), created_by: me.id, student_id: id, type: "status", text: `Application submitted (from ${me.name}'s daily progress) — status: ${from} → applied` }); save("notes");
@@ -897,7 +920,7 @@ async function portalBulkOff(ids) {
   return n;
 }
 CRM.S = {
-  LIVE, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, progressApplied, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
+  LIVE, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, progressApplied, setFollowup, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
   get me() { return me; },
   get recovery() { return recovery; }, set recovery(v) { recovery = v; }, get authError() { return authError; },
   rows: (t) => cache[t].filter((r) => visible(t, r)),

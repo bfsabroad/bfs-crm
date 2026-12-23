@@ -244,6 +244,7 @@ CRM.views.student = (root, [id, tab = "overview"]) => {
       if ("counsellor_id" in d) { d.team_ids = (d.team_ids || []).filter((u) => u !== d.counsellor_id);
         if (!S.can.assign() && d.counsellor_id !== s.counsellor_id && !(await confirmBox("You are transferring this student to another counsellor. You may lose access. Continue?"))) return false; if (d.counsellor_id !== s.counsellor_id) S.log("transfer", "student", s.id, `${s.sid} → ${S.uname(d.counsellor_id)}`); }
       if (!S.can.contact(s)) { delete d.phone; delete d.whatsapp; }       // নাম্বার দেখতে না পেলে বদলাতেও পারবেন না
+      if ("next_followup" in d) { const fu = d.next_followup || null; delete d.next_followup; if (fu !== (s.next_followup || null)) await S.setFollowup(s.id, fu); }
       await S.set("students", s.id, d); S.log("update", "student", s.id, s.sid); } }),
     fwd: () => formModal({ title: "Forward " + s.name + " to another counsellor", intro: `<p class="muted">Only the main counsellor, CEO/Admin, Manager, Operation Manager or Developer can do this. The new counsellor becomes the main counsellor; nobody else can take a student by themselves.</p>`,
       fields: [{ k: "to", label: "New main counsellor", type: "select", options: counsellors().filter(([id]) => id !== s.counsellor_id), required: true, full: true }, { k: "keep", label: s.counsellor_id === S.me.id ? "Keep me on this student's team too" : "Keep the current counsellor on the team too", type: "checkbox", full: true }],
@@ -278,16 +279,18 @@ CRM.views.student = (root, [id, tab = "overview"]) => {
     </div>
     <div class="card"><h3>Timeline <span class="muted mini">${notes.length} entries</span></h3>
       ${edit ? `<form class="noteform" id="noteForm"><select id="nt">${opts(K.NOTE_TYPES, "call")}</select><div class="muted mini" style="align-self:center">Calls, WhatsApp, counselling advice, complaints — everything goes here.</div>
-        <textarea id="nx" rows="3" placeholder="What was discussed? Country / university / budget advice, next step…" required></textarea>
+        <textarea id="nx" rows="3" placeholder="What was discussed? Country / university / budget advice, next step… (শুধু follow-up তারিখ বদলালে খালি রাখতে পারেন)"></textarea>
         <div class="row"><label class="mini muted">Next follow-up <input type="date" id="nf" value="${e(s.next_followup || "")}"></label><button class="btn btn-primary sm" style="margin-left:auto">${ic("plus")} Add to timeline</button></div></form>` : ""}
       <ul class="tl">${notes.map((n) => `<li class="${e(n.type)}"><b>${e(n.type === "status" ? "Status changed" : lab(K.NOTE_TYPES, n.type))}</b> <span class="muted mini">· ${e(S.uname(n.created_by))} · ${fmtDT(n.created_at)}</span><p>${e(n.text)}</p></li>`).join("") || '<li class="muted">No history yet.</li>'}</ul></div></div>`;
   const nf = $("#noteForm", body);
   if (nf) nf.onsubmit = async (ev) => {
     ev.preventDefault();
     try {
-      const type = $("#nt", body).value, fu = $("#nf", body).value;
-      await S.add("notes", { student_id: id, type, text: $("#nx", body).value.trim() });
-      if (fu !== (s.next_followup || "")) await S.set("students", id, { next_followup: fu || null });
+      const type = $("#nt", body).value, fu = $("#nf", body).value, txt = $("#nx", body).value.trim(), fuNew = fu !== (s.next_followup || "");
+      if (!txt && !fuNew) return toast("কী কথা হলো লিখুন, বা পরের follow-up তারিখ বদলান", "bad");
+      if (fuNew) await S.setFollowup(id, fu);
+      if (!txt) { toast("Follow-up তারিখ সেভ হয়েছে: " + (fu ? fmtD(fu) : "—"), "ok"); return rerender(); }
+      await S.add("notes", { student_id: id, type, text: txt });
       if (s.status === "new" && ["call", "whatsapp", "meeting", "email"].includes(type)) await setStatus(s, "contacted");
       if (rank(s.status) < 2 && type === "counselling") await setStatus(s, "counselled");
       rerender();

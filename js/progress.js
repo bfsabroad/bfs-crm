@@ -152,8 +152,11 @@ CRM.views.progress = (root, [day, whoId]) => {
         let n = 0;
         for (const a of D.apps) if (!a.done) { const st = await S.progressApplied(a.id).catch((e) => { toast(a.sid + ": " + e.message, "bad"); return null; }); if (st) { a.done = true; n++; } }
         const r = mineOn(today());
-        if (r) await S.set(T, r.id, { text: text.slice(0, 5000), data: D }); else await S.add(T, { day: today(), text: text.slice(0, 5000), data: D });
-        draft = D; toast("জমা হয়েছে" + (n ? ` — ${n} জনের status “Application Submitted” হয়েছে` : "")); rerender();
+        const put = (o) => (r ? S.set(T, r.id, o) : S.add(T, { day: today(), ...o }));
+        let lite = false;
+        try { await put({ text: text.slice(0, 5000), data: D }); }
+        catch (e1) { if (!/data|column|schema cache/i.test(e1.message)) throw e1; await put({ text: text.slice(0, 5000) }); lite = true; }   // v1.9 SQL না বসলেও লেখাটা জমা হয়
+        draft = D; toast("জমা হয়েছে" + (n ? ` — ${n} জনের status “Application Submitted” হয়েছে` : "") + (lite ? " (সংখ্যাগুলো লেখা হিসেবে জমা হলো — Admin update-v1.9 SQL চালালে পুরোটা থাকবে)" : "")); rerender();
       } catch (e) { toast(/does not exist|relation|schema cache|column/i.test(e.message) ? "Progress-এর নতুন অংশ এখনো চালু হয়নি — Admin-কে update-v1.9 SQL চালাতে বলুন" : e.message, "bad"); el.disabled = false; }
     },
   });
