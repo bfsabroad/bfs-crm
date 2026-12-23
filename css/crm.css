@@ -393,3 +393,5 @@ details.cmt>summary::-webkit-details-marker{display:none}
 .dt-filter .dt-days,.dt-filter .dt-custom{display:inline-flex;gap:6px;align-items:center;font-size:.88rem}
 .dt-filter [hidden]{display:none!important}
 .dt-filter .dt-n{color:var(--brand,#0b5)}
+/* একই নাম্বারে দ্বিতীয় student — alert */
+.dup-alert .dup-who{background:var(--bad-soft,#fde8e8);border-left:4px solid var(--bad,#c62828);padding:10px 14px;border-radius:8px;font-size:1.05rem}
