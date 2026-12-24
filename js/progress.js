@@ -1,5 +1,5 @@
 /* ===== v1.9 দৈনিক Progress — লেখার বদলে সংখ্যা: counselling, payment, tuition fee, documents, application, পদ অনুযায়ী আরও কিছু।
-   নিজেরটা নিজে দেখেন; সবারটা দেখেন শুধু CEO / Admin ===== */
+   নিজেরটা নিজে দেখেন; সবারটা দেখেন CEO / Admin আর Operation Manager ===== */
 (() => {
 const CRM = window.CRM, { S } = CRM;
 const { esc, $, today, fmtD, fmtDT, ic, av, toast, rerender, on, money, opts } = CRM.ui;
@@ -79,7 +79,7 @@ function writeBox() {
       <button type="button" class="btn btn-line sm" data-act="addRow" data-l="${k}">${ic("plus")} যোগ করুন</button>
       ${k === "apps" ? '<p class="muted mini">জমা দিলে এই student-দের status নিজে থেকেই “Application Submitted” হয়ে যাবে।</p>' : ""}</div>`;
   return `<div class="card"><h3><span>${ic("edit")} আজকের কাজ — ${fmtD(today())}</span> ${r ? '<span class="pill green">জমা হয়েছে</span>' : '<span class="pill amber">এখনো জমা হয়নি</span>'}</h3>
-    <p class="muted mini">সংখ্যা দিন আর Student ID লিখুন, নাম নিজে থেকেই আসবে। আজকের হিসাব আজ রাত ১২টা পর্যন্ত বদলানো যাবে। শুধু আপনি আর CEO / Admin দেখবেন।</p>
+    <p class="muted mini">সংখ্যা দিন আর Student ID লিখুন, নাম নিজে থেকেই আসবে। আজকের হিসাব আজ রাত ১২টা পর্যন্ত বদলানো যাবে। শুধু আপনি, CEO / Admin আর Operation Manager দেখবেন।</p>
     ${p.c.length ? `<div class="pg-ctrs">${p.c.map(counter).join("")}</div>` : ""}
     ${p.l.map(list).join("")}
     <div class="pg-list"><h4>Extra tasks <span class="muted mini">আর কী কী করেছেন</span></h4>
@@ -112,7 +112,7 @@ function adminView(day, whoId) {
 CRM.views.progress = (root, [day, whoId]) => {
   const boss = S.can.progressAll();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day || "") || day > today()) day = today();
-  root.innerHTML = `<div class="ph"><div><span class="kicker">Daily progress</span><h1>দৈনিক কাজের হিসাব</h1><p>${boss ? "পুরো টিমের প্রতিদিনের হিসাব — শুধু আপনি (CEO / Admin) দেখতে পান।" : "প্রতিদিন নিজের কাজের হিসাব সংখ্যায় দিন। শুধু আপনি আর CEO / Admin দেখবেন।"}</p></div></div>
+  root.innerHTML = `<div class="ph"><div><span class="kicker">Daily progress</span><h1>দৈনিক কাজের হিসাব</h1><p>${boss ? "পুরো টিমের প্রতিদিনের হিসাব — শুধু CEO / Admin আর Operation Manager দেখতে পান।" : "প্রতিদিন নিজের কাজের হিসাব সংখ্যায় দিন। শুধু আপনি, CEO / Admin আর Operation Manager দেখবেন।"}</p></div></div>
     ${boss ? adminView(day, whoId) + `<div style="margin-top:16px">${writeBox()}</div>` : writeBox() + history()}`;
   const d = $("#pg-day", root); if (d) d.onchange = () => (location.hash = "#/progress/" + d.value);
   /* টাইপ করার সময় পেজ নতুন করে আঁকে না — শুধু draft বদলায় */
