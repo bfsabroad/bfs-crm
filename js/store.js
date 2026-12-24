@@ -128,7 +128,7 @@ function visible(t, r) {
     case "chats": return perm("live_chat") || perm("students_all") || (r.claimed || []).includes(me.id);
     case "payroll": return perm("payroll") || r.id === me.id;
     case "pay_records": return perm("payroll") || r.staff_id === me.id;
-    case "daily_progress": return is("admin") || r.created_by === me.id;
+    case "daily_progress": return is("admin", "operation") || r.created_by === me.id;
     case "ielts_assets": case "asset_access": return true;   // v1.9: সব কর্মী দেখেন; বদলান IELTS-এর দায়িত্বে যাঁরা   // v1.8: নিজেরটা নিজে, সবারটা শুধু CEO/Admin
     default: return true;
   }
@@ -162,7 +162,7 @@ const can = {
   users: () => perm("team"),
   roles: () => is("admin"),
   logs: () => perm("logs"),
-  progressAll: () => is("admin"),
+  progressAll: () => is("admin", "operation"),   // v1.12: Operation Manager-ও সবার daily progress দেখেন
   assets: () => perm("ielts_manage") || is("teacher") || perm("finance"),
 };
 const cleanPerms = (p) => Object.fromEntries(PERM_LIST.map(([k]) => [k, (Array.isArray(p && p[k]) ? p[k] : DEF_PERMS[k]).filter((r) => r !== "admin" && ROLES[r])]));
