@@ -40,7 +40,16 @@ function delBtn(m, t, row) {
   b.onclick = async () => { if (!(await confirmBox(`Delete ${row.name} from the list? This cannot be undone.`, "Delete"))) return; try { await S.del(t, row.id); S.log("delete", t, row.id, row.name); m.close(); rerender(); } catch (ex) { toast(ex.message, "bad"); } };
 }
 const VT = { all: ["All", () => true], open: ["In process", (r) => ["preparing", "applied"].includes(r.status)], done: ["Visa done", (r) => r.status === "approved"], rejected: ["Rejected", (r) => r.status === "rejected"] };
-CRM.visaToday = () => S.rows("visa_clients").filter((r) => r.applied_on === today() && (r.owner_id || r.created_by) === S.me.id).length;
+/* Daily progress থেকে: যা লেখা হলো তা "Visa only" তালিকাতেও ওঠে; আগে থাকলে সেটাই আপডেট হয় */
+CRM.VISA_ST = VST;
+CRM.visaFind = (name) => { const q = String(name || "").trim().toLowerCase(), l = q ? S.rows("visa_clients").filter((r) => r.name.trim().toLowerCase() === q) : []; return l.length === 1 ? l[0] : null; };
+CRM.visaSync = async (x) => {
+  const same = (r) => digits(r.phone) === digits(x.phone) && r.name.trim().toLowerCase() === x.name.trim().toLowerCase();
+  const old = (x.cid && S.get("visa_clients", x.cid)) || S.rows("visa_clients").find(same);
+  const p = fixDates({ name: x.name.trim(), phone: x.phone.trim(), country: x.country.trim(), status: x.status || "applied", note: x.note || (old && old.note) || null, applied_on: old ? old.applied_on : null, decision_on: old ? old.decision_on : null });
+  if (["preparing", "applied"].includes(p.status)) p.decision_on = null;
+  try { if (old) { await S.set("visa_clients", old.id, p); return old.id; } return (await S.add("visa_clients", { ...p, visa_type: "Other", owner_id: S.me.id })).id; } catch (ex) { throw setupMsg(ex); }
+};
 CRM.views.visaonly = (root, [tab = "all"]) => {
   const all = S.rows("visa_clients"), k = VT[tab] ? tab : "all", rows = all.filter(VT[k][1]).sort(newest), done = all.filter(VT.done[1]);
   const by = {}; done.forEach((r) => { by[r.country || "—"] = (by[r.country || "—"] || 0) + 1; });

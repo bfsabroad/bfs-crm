@@ -11,8 +11,8 @@ const PURPOSE = ["EMGS", "IELTS", "Registration", "Application / Service", "Visa
 /* কোন পদে কোন ঘর */
 const COUNTERS = { counselling: "আজ কতজন student-কে counselling করেছেন", newleads: "New leads talked to today", classes: "কয়টা class নিয়েছেন", attended: "class-এ মোট কতজন student ছিল", homework: "কয়টা homework চেক করেছেন", mocks: "কয়টা mock test চেক করেছেন", videos: "কয়টা video edit শেষ করেছেন", designs: "কয়টা design শেষ করেছেন" };
 const SHORT = { counselling: "Counselling", newleads: "New leads", classes: "Class", attended: "Present", homework: "Homework", mocks: "Mock test", videos: "Video", designs: "Design" };
-const LISTS = { payments: "Payment collection", tuition: "Tuition fee collection", docs: "Documents collection", apps: "Application submission", visas: "Visa applied", interviews: "English interview" };
-const VISA = ["visas", "interviews"];   // v1.13: শুধু Visa expert (Team & Settings → Special access)
+const LISTS = { payments: "Payment collection", tuition: "Tuition fee collection", docs: "Documents collection", apps: "Application submission", visas: "Visa applied", interviews: "English interview", visaonly: "Visa only (not student)" };
+const VISA = ["visas", "visaonly", "interviews"];   // v1.13: শুধু Visa expert (Team & Settings → Special access)
 function partsOf(role) {
   if (role === "teacher") return { c: ["classes", "attended", "homework", "mocks"], l: ["payments"] };
   if (role === "video_editor") return { c: ["videos"], l: [] };
@@ -22,10 +22,11 @@ function partsOf(role) {
   if (role === "developer") return { c: ["counselling", "newleads", "videos", "designs"], l: ["payments", "tuition", "docs", "apps"] };   // Developer + Editor/Designer একই মানুষ: আগের অংশ + video/design
   return { c: ["counselling", "newleads"], l: ["payments", "tuition", "docs", "apps"] };
 }
-const blank = () => ({ counselling: 0, newleads: 0, classes: 0, attended: 0, homework: 0, mocks: 0, videos: 0, designs: 0, payments: [], tuition: [], docs: [], apps: [], visas: [], interviews: [], extra: [] });
+const blank = () => ({ counselling: 0, newleads: 0, classes: 0, attended: 0, homework: 0, mocks: 0, videos: 0, designs: 0, payments: [], tuition: [], docs: [], apps: [], visas: [], interviews: [], visaonly: [], extra: [] });
 const fromRow = (r) => { const d = { ...blank(), ...((r && r.data) || {}) }; if (r && !r.data && r.text) d.extra = [r.text]; return JSON.parse(JSON.stringify(d)); };
 const sumAmt = (a) => (a || []).reduce((t, x) => t + (+x.amount || 0), 0);
 const docN = (d) => d.docs.reduce((t, x) => t + (+x.count || 0), 0);
+const vst = (x) => (CRM.VISA_ST.find((s) => s[0] === (x.status || "applied")) || ["", ""])[1];
 const who = (x) => `<span class="mono">${esc(x.sid || "")}</span>${x.name ? " " + esc(x.name) : ""}`;
 
 /* সারসংক্ষেপ লেখা (database-এর text ঘরে থাকে) */
@@ -37,6 +38,7 @@ function summary(d) {
   if (d.docs.length) out.push(`Documents ${docN(d)} — ` + d.docs.map((x) => `${x.sid} (${x.count})`).join(", "));
   if (d.apps.length) out.push(`Applications ${d.apps.length} — ` + d.apps.map((x) => x.sid + (x.uni ? " " + x.uni : "")).join(", "));
   if (d.visas.length) out.push(`Visa applied ${d.visas.length} — ` + d.visas.map((x) => [x.sid, x.name, x.country, x.note].filter(Boolean).join(" ")).join(", "));
+  if (d.visaonly.length) out.push(`Visa only (not student) ${d.visaonly.length} — ` + d.visaonly.map((x) => [x.name, x.country, vst(x), x.note].filter(Boolean).join(" ")).join(", "));
   if (d.interviews.length) out.push(`English interview ${d.interviews.length} — ` + d.interviews.map((x) => [x.sid, x.name, x.note].filter(Boolean).join(" ")).join(", "));
   d.extra.filter(Boolean).forEach((t) => out.push("• " + t));
   return out.join("\n") || "—";
@@ -50,6 +52,7 @@ const chips = (d) => {
   if (d.docs.length) c.push(`<span class="pg-chip">Documents <b>${docN(d)}</b></span>`);
   if (d.apps.length) c.push(`<span class="pg-chip">Application <b>${d.apps.length}</b></span>`);
   if (d.visas.length) c.push(`<span class="pg-chip">Visa applied <b>${d.visas.length}</b></span>`);
+  if (d.visaonly.length) c.push(`<span class="pg-chip">Visa only <b>${d.visaonly.length}</b></span>`);
   if (d.interviews.length) c.push(`<span class="pg-chip">English interview <b>${d.interviews.length}</b></span>`);
   if (d.extra.filter(Boolean).length) c.push(`<span class="pg-chip">Extra task <b>${d.extra.filter(Boolean).length}</b></span>`);
   return c.join(" ") || '<span class="muted mini">কিছু নেই</span>';
@@ -62,6 +65,7 @@ function detail(d, withChips) {
     ${L("docs", d.docs, (x) => `${who(x)} · ${+x.count || 0}টা document`)}
     ${L("apps", d.apps, (x) => `${who(x)}${x.uni ? " — " + esc(x.uni) : ""}`)}
     ${L("visas", d.visas, (x) => `${who(x)}${x.country ? " — " + esc(x.country) : ""}${x.note ? `<div class="pg-note">${esc(x.note)}</div>` : ""}`)}
+    ${L("visaonly", d.visaonly, (x) => `<b>${esc(x.name)}</b> <span class="mono">${esc(x.phone || "")}</span> — ${esc(x.country || "")} · ${esc(vst(x))}${x.note ? `<div class="pg-note">${esc(x.note)}</div>` : ""}`)}
     ${L("interviews", d.interviews, (x) => `${who(x)}${x.note ? `<div class="pg-note">${esc(x.note)}</div>` : ""}`)}
     ${d.extra.filter(Boolean).length ? `<div class="pg-d"><b>Extra tasks</b><ul>${d.extra.filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : ""}`;
 }
@@ -83,17 +87,19 @@ function writeBox() {
     docs: (x, i) => `${idCell("docs", i, x)}${field("docs", i, "count", "কয়টা document", "number")}`,
     apps: (x, i) => `${idCell("apps", i, x)}${field("apps", i, "uni", "University (ঐচ্ছিক)")}${x.done ? '<em class="pg-name pg-done">✓ Application Submitted</em>' : ""}`,
     visas: (x, i) => `${idCell("visas", i, x)}${field("visas", i, "country", "Country", "text", "Malaysia")}${area("visas", i, "Visa details (text only)", "e.g. eVAL received, visa applied online, waiting for approval")}`,
+    visaonly: (x, i) => `<label class="fld"><span>Client name</span><input class="input pg-f" list="vcl" data-l="visaonly" data-i="${i}" data-f="name" value="${esc(x.name || "")}" maxlength="150" autocomplete="off"></label>${field("visaonly", i, "phone", "Phone", "tel", "01…")}${field("visaonly", i, "country", "Country", "text", "Thailand")}<label class="fld"><span>Status</span><select class="input pg-f" data-l="visaonly" data-i="${i}" data-f="status">${opts(CRM.VISA_ST.map((s) => [s[0], s[1]]), x.status || "applied")}</select></label>${area("visaonly", i, "Details (text only)", "e.g. Tourist visa, applied online, waiting for approval")}`,
     interviews: (x, i) => `${idCell("interviews", i, x)}${area("interviews", i, "Interview notes (text only)", "e.g. Speaking good, needs practice on study-plan questions")}`,
   };
   const head = (k) => VISA.includes(k) ? `Total ${draft[k].length}` : k === "apps" ? `${draft.apps.length}টা submit` : k === "docs" ? `মোট ${docN(draft)}টা` : `মোট ${money(sumAmt(draft[k]))}`;
   const list = (k) => `<div class="pg-list"><h4>${LISTS[k]} <span class="muted mini">${head(k)}</span></h4>
       ${draft[k].map((x, i) => `<div class="pg-row">${rowHTML[k](x, i)}<button type="button" class="btn btn-line sm pg-del" data-act="del" data-l="${k}" data-i="${i}" title="মুছুন">${ic("x")}</button></div>`).join("")}
       <button type="button" class="btn btn-line sm" data-act="addRow" data-l="${k}">${ic("plus")} যোগ করুন</button>
+      ${k === "visaonly" ? '<p class="muted mini">যাঁরা আমাদের student নন, শুধু visa করাচ্ছেন। জমা দিলে নামগুলো <a href="#/visaonly"><b>Visa only</b></a> তালিকাতেও উঠে যাবে।</p>' : ""}
       ${k === "apps" ? '<p class="muted mini">জমা দিলে এই student-দের status নিজে থেকেই “Application Submitted” হয়ে যাবে।</p>' : ""}</div>`;
   const visaCard = S.can.visaProgress() ? `<div class="card pg-visa"><h3><span>🛂 Visa progress — ${fmtD(today())}</span> <span class="pill">Visa expert</span></h3>
     <p class="muted mini">আজ কার কার visa apply করলেন আর কার English interview নিলেন, নাম বা ID দিয়ে খুঁজে যোগ করুন। শুধু লেখা, কোনো ছবি লাগবে না।</p>
-    <div class="pg-kpis"><div class="pg-kpi"><small>Visa applied today</small><b>${draft.visas.length}</b></div><div class="pg-kpi"><small>English interviews today</small><b>${draft.interviews.length}</b></div><div class="pg-kpi"><small>Visa only (not student) applied today</small><b>${CRM.visaToday ? CRM.visaToday() : 0}</b></div></div>
-    <p class="mini">আমাদের student নন, শুধু visa করাচ্ছেন? তাঁদের নাম <a href="#/visaonly"><b>Visa only (not student)</b></a> তালিকায় দিন।</p>
+    <div class="pg-kpis"><div class="pg-kpi"><small>Visa applied today</small><b>${draft.visas.length}</b></div><div class="pg-kpi"><small>English interviews today</small><b>${draft.interviews.length}</b></div><div class="pg-kpi"><small>Visa only (not student) today</small><b>${draft.visaonly.length}</b></div></div>
+    <datalist id="vcl">${S.rows("visa_clients").filter((c) => ["preparing", "applied"].includes(c.status)).map((c) => `<option value="${esc(c.name)}">${esc(c.phone)}</option>`).join("")}</datalist>
     ${VISA.map(list).join("")}
     <div class="modal-f"><button class="btn btn-primary" data-act="save">${ic("check")} ${r ? "আপডেট করুন" : "জমা দিন"}</button></div></div>` : "";
   return visaCard + `<div class="card"><h3><span>${ic("edit")} আজকের কাজ — ${fmtD(today())}</span> ${r ? '<span class="pill green">জমা হয়েছে</span>' : '<span class="pill amber">এখনো জমা হয়নি</span>'}</h3>
@@ -123,7 +129,7 @@ function adminView(day, whoId) {
   const k = (l, v) => `<div class="pg-kpi"><small>${l}</small><b>${v}</b></div>`;
   return `<div class="card"><h3><span>সবার কাজ — ${fmtD(day)} <span class="muted mini">${done} / ${staff.length} জন জমা দিয়েছেন</span></span>
       <span><a class="btn btn-line" href="#/progress/${shift(day, -1)}">← আগের দিন</a> <input type="date" id="pg-day" class="input" style="width:auto;display:inline-block" value="${day}" max="${today()}"> ${day < today() ? `<a class="btn btn-line" href="#/progress/${shift(day, 1)}">পরের দিন →</a>` : ""}</span></h3>
-    <div class="pg-kpis">${k("Counselling", tot((d) => +d.counselling || 0))}${k("New leads talked", tot((d) => +d.newleads || 0))}${k("Payment collection", money(tot((d) => sumAmt(d.payments))))}${k("Tuition fee", money(tot((d) => sumAmt(d.tuition))))}${k("Documents", tot(docN))}${k("Applications", tot((d) => d.apps.length))}${k("Visa applied", tot((d) => d.visas.length))}${k("English interviews", tot((d) => d.interviews.length))}</div>
+    <div class="pg-kpis">${k("Counselling", tot((d) => +d.counselling || 0))}${k("New leads talked", tot((d) => +d.newleads || 0))}${k("Payment collection", money(tot((d) => sumAmt(d.payments))))}${k("Tuition fee", money(tot((d) => sumAmt(d.tuition))))}${k("Documents", tot(docN))}${k("Applications", tot((d) => d.apps.length))}${k("Visa applied", tot((d) => d.visas.length))}${k("Visa only (not student)", tot((d) => d.visaonly.length))}${k("English interviews", tot((d) => d.interviews.length))}</div>
     ${staff.map((u) => { const d = by.get(u.id); return `<details class="cmt"><summary>${av(u.name, "sm")} <b><a href="#/progress/${day}/${u.id}">${esc(u.name)}</a></b> <span class="muted mini">${esc(S.ROLES[u.role] || u.role)}</span> ${d ? chips(d) : '<span class="late">জমা দেননি</span>'}</summary>${d ? detail(d) : ""}</details>`; }).join("") || '<p class="muted mini">কোনো কর্মী নেই।</p>'}</div>`;
 }
 
@@ -155,19 +161,28 @@ CRM.views.progress = (root, [day, whoId]) => {
       }, 300);
     }
   });
-  root.addEventListener("change", (e) => { const t = e.target; if (t.tagName === "SELECT" && t.classList.contains("pg-f")) draft[t.dataset.l][+t.dataset.i][t.dataset.f] = t.value; });
+  root.addEventListener("change", (e) => { const t = e.target;
+    if (t.dataset.l === "visaonly" && t.dataset.f === "name") { const row = draft.visaonly[+t.dataset.i], c = CRM.visaFind(t.value);      // আগের client হলে ফোন আর দেশ নিজে বসে
+      if (c) { Object.assign(row, { cid: c.id, linked: true, phone: c.phone, country: c.country || row.country || "" }); rerender(); } else if (row.linked) { delete row.cid; delete row.linked; } return; }
+    if (t.tagName === "SELECT" && t.classList.contains("pg-f")) draft[t.dataset.l][+t.dataset.i][t.dataset.f] = t.value; });
   const bump = (k, n) => { draft[k] = Math.max(0, Math.min(999, (+draft[k] || 0) + n)); const i = root.querySelector(`.pg-n[data-k="${k}"]`); if (i) i.value = draft[k]; };
   on(root, {
     pick: (el) => { const { l, i, id, sid, name } = el.dataset, row = draft[l][+i]; Object.assign(row, { id, sid, name }); delete row.q;
       root.querySelector(`.pg-sid[data-l="${l}"][data-i="${i}"]`).value = sid + " · " + name; $("#nm-" + l + "-" + i, root).innerHTML = picked(row); },
     inc: (el) => bump(el.dataset.k, 1), dec: (el) => bump(el.dataset.k, -1),
-    addRow: (el) => { draft[el.dataset.l].push(el.dataset.l === "payments" ? { purpose: "EMGS" } : el.dataset.l === "docs" ? { count: 1 } : {}); rerender(); },
+    addRow: (el) => { draft[el.dataset.l].push(el.dataset.l === "payments" ? { purpose: "EMGS" } : el.dataset.l === "docs" ? { count: 1 } : el.dataset.l === "visaonly" ? { status: "applied" } : {}); rerender(); },
     del: (el) => { draft[el.dataset.l].splice(+el.dataset.i, 1); rerender(); },
     addX: () => { draft.extra.push(""); rerender(); }, delX: (el) => { draft.extra.splice(+el.dataset.i, 1); rerender(); },
     save: async (el) => {
       const D = JSON.parse(JSON.stringify(draft));
       D.extra = D.extra.map((t) => String(t || "").trim()).filter(Boolean);
       for (const k of Object.keys(LISTS)) {
+        if (k === "visaonly") {
+          D[k] = D[k].filter((x) => x.name || x.phone || x.country || x.note).map((x) => ({ ...x, name: String(x.name || "").trim(), phone: String(x.phone || "").trim(), country: String(x.country || "").trim() }));
+          if (D[k].some((x) => !x.name || !x.country)) return toast("Visa only: client-এর নাম আর দেশ দিন", "bad");
+          if (D[k].some((x) => x.phone.replace(/\D/g, "").length < 9)) return toast("Visa only: সঠিক ফোন নাম্বার দিন", "bad");
+          continue;
+        }
         D[k] = D[k].filter((x) => x.id || x.q || x.sid || x.amount || x.uni || x.note || x.country);
         const bad = D[k].find((x) => !x.id); if (bad) return toast(`${LISTS[k]}: ${bad.q || bad.sid ? "“" + (bad.q || bad.sid) + "” — তালিকা থেকে student বেছে নিন" : "student-এর নাম বা ID দিন"}`, "bad");
         if ((k === "payments" || k === "tuition") && D[k].some((x) => !(+x.amount > 0))) return toast(`${LISTS[k]}: টাকার পরিমাণ দিন`, "bad");
@@ -179,6 +194,7 @@ CRM.views.progress = (root, [day, whoId]) => {
       try {
         let n = 0;
         for (const a of D.apps) if (!a.done) { const st = await S.progressApplied(a.id).catch((e) => { toast(a.sid + ": " + e.message, "bad"); return null; }); if (st) { a.done = true; n++; } }
+        for (const x of D.visaonly) { x.cid = await CRM.visaSync(x); delete x.linked; draft = D; }      // আবার চাপলে যেন দুবার না ওঠে
         const r = mineOn(today());
         const put = (o) => (r ? S.set(T, r.id, o) : S.add(T, { day: today(), ...o }));
         let lite = false;
