@@ -4,28 +4,30 @@ const CRM = window.CRM, { S, K, lab } = CRM;
 const { esc, $, today, addDays, daysTo, fmtD, fmtDT, money, sum, countBy, ic, pill, av, toast, go, rerender, confirmBox, opts, formModal, table, on, exportXlsx, exportPdf, bars } = CRM.ui;
 const stu = (id) => S.get("students", id) || { name: "—", sid: "" };
 const active = (s) => !["lost", "departed"].includes(s.status);
+/* v1.13: যার student তার কাছেই notification — main counsellor আর team; কাউকে assign করা না থাকলে যিনি তুলেছেন। পদ বড় হলেও অন্যের খবর আসে না */
+const myOwn = (s) => !!s && (s.counsellor_id === S.me.id || (s.team_ids || []).includes(S.me.id) || (!s.counsellor_id && s.created_by === S.me.id));
 const inRange = (d, a, b) => { const x = String(d || "").slice(0, 10); return (!a || x >= a) && (!b || x <= b); };
 
 /* ---------- reminders: ডেটা থেকে নিজে নিজে তৈরি হয়, আলাদা করে লিখতে হয় না ---------- */
 CRM.reminders = () => {
   const out = [], t = today(), push = (group, tone, text, link, when) => out.push({ group, tone, text, link, when });
-  const mine = (s) => S.can.assign() || s.counsellor_id === S.me.id || s.created_by === S.me.id;
+  const mine = myOwn, myId = (id) => mine(S.get("students", id));
   if (S.can.students()) {
     for (const s of S.rows("students")) {
-      if (!mine(s)) continue;
-      if (active(s) && s.next_followup && s.next_followup <= t) push("Follow-up", s.next_followup < t ? "red" : "", `Follow up with ${s.name} (${lab(K.STATUS, s.status)})`, `#/student/${s.id}`, s.next_followup);
+      if (!mine(s) && (s.counsellor_id || !S.can.assign())) continue;      // assign না করা lead: যাঁরা assign করেন তাঁরাও দেখেন
+      if (active(s) && !s.followup_off && s.next_followup && s.next_followup <= t) push("Follow-up", s.next_followup < t ? "red" : "", `Follow up with ${s.name} (${lab(K.STATUS, s.status)})`, `#/student/${s.id}`, s.next_followup);
       if (active(s) && !s.counsellor_id && S.can.assign()) push("New lead", "blue", `New lead not assigned: ${s.name}`, `#/student/${s.id}`, String(s.created_at).slice(0, 10));
       const pe = daysTo(s.passport_expiry); if (active(s) && pe != null && pe <= 180) push("Passport", "red", `${s.name}'s passport ${pe < 0 ? "has expired" : `expires in ${pe} days`}`, `#/student/${s.id}`, s.passport_expiry);
     }
-    for (const a of S.rows("applications")) { const d = daysTo(a.deadline); if (a.status === "draft" && d != null && d <= 14) push("Application", d < 0 ? "red" : "", `${stu(a.student_id).name}: ${a.university} deadline ${d < 0 ? "passed" : `in ${d} days`}`, `#/student/${a.student_id}/admission`, a.deadline); }
-    for (const v of S.rows("visas")) [["appointment_date", "Visa appointment"], ["biometrics_date", "Biometrics"], ["interview_date", "Visa interview"]].forEach(([k, l]) => { const d = daysTo(v[k]); if (d != null && d >= 0 && d <= 7 && !["approved", "rejected"].includes(v.status)) push("Visa", "blue", `${l} for ${stu(v.student_id).name} ${d === 0 ? "today" : `in ${d} days`}`, `#/student/${v.student_id}/admission`, v[k]); });
-    for (const d of S.rows("documents")) { const n = daysTo(d.expiry); if (d.type !== "Passport" && n != null && n <= 60) push("Document", "red", `${stu(d.student_id).name}: ${d.type} ${n < 0 ? "expired" : `expires in ${n} days`}`, `#/student/${d.student_id}/docs`, d.expiry);
+    for (const a of S.rows("applications")) { if (!myId(a.student_id)) continue; const d = daysTo(a.deadline); if (a.status === "draft" && d != null && d <= 14) push("Application", d < 0 ? "red" : "", `${stu(a.student_id).name}: ${a.university} deadline ${d < 0 ? "passed" : `in ${d} days`}`, `#/student/${a.student_id}/admission`, a.deadline); }
+    for (const v of S.rows("visas").filter((x) => myId(x.student_id))) [["appointment_date", "Visa appointment"], ["biometrics_date", "Biometrics"], ["interview_date", "Visa interview"]].forEach(([k, l]) => { const d = daysTo(v[k]); if (d != null && d >= 0 && d <= 7 && !["approved", "rejected"].includes(v.status)) push("Visa", "blue", `${l} for ${stu(v.student_id).name} ${d === 0 ? "today" : `in ${d} days`}`, `#/student/${v.student_id}/admission`, v[k]); });
+    for (const d of S.rows("documents")) { if (!myId(d.student_id)) continue; const n = daysTo(d.expiry); if (d.type !== "Passport" && n != null && n <= 60) push("Document", "red", `${stu(d.student_id).name}: ${d.type} ${n < 0 ? "expired" : `expires in ${n} days`}`, `#/student/${d.student_id}/docs`, d.expiry);
       if (d.status === "uploaded" && S.can.verifyDocs()) push("Document", "", `${stu(d.student_id).name}: ${d.type} is waiting for verification`, `#/student/${d.student_id}/docs`, String((d.versions.at(-1) || {}).at || "").slice(0, 10)); }
     for (const s of S.rows("students")) if (mine(s) && S.can.docs(s) && ["docs_pending", "applied"].includes(s.status)) { const miss = CRM.docTypes(s).filter((t) => !S.rows("documents").some((d) => d.student_id === s.id && d.type === t && d.status !== "pending")).length; if (miss) push("Document", "", `${s.name} is missing ${miss} documents`, `#/student/${s.id}/docs`, t); }
   }
-  for (const i of S.rows("invoices")) { const due = CRM.fin.dueOf(i); if (due > 0 && (S.can.finance() || S.can.students()) && (!i.due_date || i.due_date <= addDays(3))) push("Payment", i.due_date && i.due_date < t ? "red" : "", `${stu(i.student_id).name} has ${money(due)} due (${i.category})`, `#/student/${i.student_id}/payments`, i.due_date || String(i.created_at).slice(0, 10)); }
+  for (const i of S.rows("invoices")) { const due = CRM.fin.dueOf(i); if (due > 0 && (S.is("accounts") || myId(i.student_id)) && (!i.due_date || i.due_date <= addDays(3))) push("Payment", i.due_date && i.due_date < t ? "red" : "", `${stu(i.student_id).name} has ${money(due)} due (${i.category})`, `#/student/${i.student_id}/payments`, i.due_date || String(i.created_at).slice(0, 10)); }
   for (const k of S.rows("tasks")) { const d = daysTo(k.deadline); if (k.status !== "done" && (k.assignees || []).includes(S.me.id) && d != null && d <= 1) push("Task", d < 0 ? "red" : "", `Task ${d < 0 ? "overdue" : d === 0 ? "due today" : "due tomorrow"}: ${k.title}`, "#/tasks/mine", k.deadline); }
-  for (const b of S.rows("batches").filter((x) => x.status === "running" && S.can.marks(x))) { const last = S.rows("attendance").filter((a) => a.batch_id === b.id).sort((a, c) => String(c.date).localeCompare(String(a.date)))[0]; if (!last) continue;
+  for (const b of S.rows("batches").filter((x) => x.status === "running" && x.teacher_id === S.me.id)) { const last = S.rows("attendance").filter((a) => a.batch_id === b.id).sort((a, c) => String(c.date).localeCompare(String(a.date)))[0]; if (!last) continue;
     S.rows("enrollments").filter((e) => e.batch_id === b.id && e.status === "active" && last.marks[e.id] === "A").forEach((e) => push("IELTS", "", `${stu(e.student_id).name} was absent on ${fmtD(last.date)} (${b.name})`, `#/batch/${b.id}/attendance`, last.date)); }
   return out.sort((a, b) => String(a.when).localeCompare(String(b.when)));
 };
@@ -36,7 +38,7 @@ CRM.markSeen = () => localStorage.setItem(SEENK(), new Date().toISOString());
 CRM.updates = () => {
   const out = [], from = new Date(Date.now() - 7 * 864e5).toISOString(), upto = new Date(Date.now() + 36e5).toISOString(), me = S.me.id;
   const push = (group, icon, text, link, at) => { if (at && String(at) >= from && String(at) <= upto) out.push({ group, icon, text, link, at: String(at) }); };
-  const mine = (s) => !!s && (s.counsellor_id === me || (s.team_ids || []).includes(me) || s.created_by === me);
+  const mine = myOwn;
   const myStu = (id) => mine(S.get("students", id));
   const boss = S.can.assign();
   for (const s of S.rows("students")) {
@@ -50,16 +52,16 @@ CRM.updates = () => {
     else if (n.type === "status") push("Status", "🔁", `${st.name}: ${n.text} — ${S.uname(n.created_by)}`, `#/student/${n.student_id}`, n.created_at);
     else if (/^Forwarded/.test(n.text || "")) push("Student", "➡️", `${st.name}: ${n.text}`, `#/student/${n.student_id}`, n.created_at);
   }
-  for (const p of S.rows("payments")) if (p.created_by !== me && (S.can.finance() || myStu(p.student_id))) push("Payment", "💰", `${stu(p.student_id).name}: ${p.refund ? "refund " : ""}${money(p.amount)} (${p.method || ""}) — ${p.receipt_no || ""}`, `#/student/${p.student_id}/payments`, p.created_at);
+  for (const p of S.rows("payments")) if (p.created_by !== me && (S.is("accounts") || myStu(p.student_id))) push("Payment", "💰", `${stu(p.student_id).name}: ${p.refund ? "refund " : ""}${money(p.amount)} (${p.method || ""}) — ${p.receipt_no || ""}`, `#/student/${p.student_id}/payments`, p.created_at);
   for (const a of S.rows("applications")) if (a.created_by !== me && myStu(a.student_id)) push("Application", "📝", `${stu(a.student_id).name}: ${a.university} — ${lab(K.APP_STATUS, a.status)}`, `#/student/${a.student_id}/admission`, a.updated_at || a.created_at);
   for (const v of S.rows("visas")) if (v.created_by !== me && myStu(v.student_id)) push("Visa", "✈️", `${stu(v.student_id).name}: visa ${lab(K.VISA_STATUS, v.status)}`, `#/student/${v.student_id}/admission`, v.updated_at || v.created_at);
-  for (const doc of S.rows("documents")) { const l = (doc.versions || []).at(-1); if (l && l.by !== me && (myStu(doc.student_id) || S.can.verifyDocs())) push("Document", "📄", `${stu(doc.student_id).name}: ${doc.type} ${l.by === "student" ? "— student নিজে দিয়েছে" : "upload হয়েছে"}`, `#/student/${doc.student_id}/docs`, l.at); }
+  for (const doc of S.rows("documents")) { const l = (doc.versions || []).at(-1); if (l && l.by !== me && myStu(doc.student_id)) push("Document", "📄", `${stu(doc.student_id).name}: ${doc.type} ${l.by === "student" ? "— student নিজে দিয়েছে" : "upload হয়েছে"}`, `#/student/${doc.student_id}/docs`, l.at); }
   for (const t of S.rows("tasks")) {
     if (t.created_by !== me && (t.assignees || []).includes(me)) push("Task", "✅", `নতুন task: ${t.title} — ${S.uname(t.created_by)}`, "#/tasks/mine", t.created_at);
     (t.comments || []).forEach((c) => { if (c.by !== me && (t.created_by === me || (t.assignees || []).includes(me))) push("Task", "💬", `${S.uname(c.by)} — “${t.title}”: ${c.text}`, "#/tasks/mine", c.at); });
   }
-  for (const p of S.rows("batch_posts")) if (p.created_by !== me) push("IELTS", "📚", `${p.kind === "homework" ? "Homework" : p.kind === "notice" ? "Notice" : "Material"}: ${p.title}`, `#/batch/${p.batch_id}/class`, p.created_at);
-  if (S.can.ielts()) for (const a of S.rows("ielts_assets")) if (a.created_by !== me) push("IELTS", "📦", `নতুন IELTS asset: ${a.title} (${a.kind === "paid" ? "paid" : "free"})`, "#/ielts/assets", a.created_at);
+  for (const p of S.rows("batch_posts")) if (p.created_by !== me && (S.get("batches", p.batch_id) || {}).teacher_id === me) push("IELTS", "📚", `${p.kind === "homework" ? "Homework" : p.kind === "notice" ? "Notice" : "Material"}: ${p.title}`, `#/batch/${p.batch_id}/class`, p.created_at);
+  if (S.is("teacher")) for (const a of S.rows("ielts_assets")) if (a.created_by !== me) push("IELTS", "📦", `নতুন IELTS asset: ${a.title} (${a.kind === "paid" ? "paid" : "free"})`, "#/ielts/assets", a.created_at);
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200);
 };
 CRM.unseen = () => { const s = CRM.seenAt(); return CRM.updates().filter((u) => u.at > s); };
@@ -92,7 +94,7 @@ CRM.views.dashboard = (root) => {
   const me = S.me, top = S.can.assign(), [from, to] = dfSpan(), oneDay = !!from && from === to;
   const studs = S.rows("students").filter((s) => (!DF.country || s.pref_country === DF.country)), inR = studs.filter((s) => inRange(s.created_at, from, to));
   const c = (f) => studs.filter(f).length, rems = CRM.reminders(), tasks = S.rows("tasks").filter((t) => (t.assignees || []).includes(me.id) && t.status !== "done");
-  const fu = studs.filter((s) => active(s) && s.next_followup && s.next_followup <= today() && (S.can.assign() ? true : s.counsellor_id === me.id || s.created_by === me.id)).sort((a, b) => a.next_followup.localeCompare(b.next_followup));
+  const fu = studs.filter((s) => active(s) && !s.followup_off && s.next_followup && s.next_followup <= today() && (S.can.assign() ? true : s.counsellor_id === me.id || s.created_by === me.id)).sort((a, b) => a.next_followup.localeCompare(b.next_followup));
   const stat = (n, l, icon, cls = "") => `<div class="stat ${cls}">${ic(icon)}<b>${n}</b><span>${l}</span></div>`;
   let html = `<div class="ph"><div><span class="kicker">${esc(S.ROLES[me.role])}</span><h1>Hello, ${esc(me.name.split(" ")[0])} 👋</h1><p>${top ? "Whole-office overview" : "Your work today"} · ${fmtD(today())}</p></div>
     ${S.can.students() ? `<div class="filters" style="margin:0"><select data-ch="df" data-k="range">${opts([["today", "Today"], ["yday", "Yesterday"], ["day", "Pick a day…"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["365", "Last 12 months"], ["all", "All time"]], DF.range)}</select>${DF.range === "day" ? `<input type="date" class="input" data-ch="df" data-k="date" value="${DF.date || today()}" max="${today()}" style="width:auto">` : ""}<select data-ch="df" data-k="country"><option value="">All countries</option>${opts([...new Set(S.rows("students").map((s) => s.pref_country).filter(Boolean))].sort(), DF.country)}</select></div>` : ""}</div>`;
@@ -148,7 +150,7 @@ const perfCols = [["Counsellor", "Counsellor"], ["Leads", "Leads"], ["Contacted"
 function perfRows(from, to, country) {
   const studs = S.rows("students").filter((s) => inRange(s.created_at, from, to) && (!country || s.pref_country === country));
   return S.users().filter((u) => ["counsellor", "senior"].includes(u.role)).map((u) => { const m = studs.filter((s) => s.counsellor_id === u.id), n = (f) => m.filter(f).length, ap = n((s) => CRM.rank(s.status) >= 4 && s.status !== "lost");
-    return { id: u.id, Counsellor: u.name, Leads: m.length, Contacted: n((s) => s.status !== "new"), Applied: ap, "Visa approved": n((s) => ["visa_approved", "departed"].includes(s.status)), Abroad: n((s) => s.status === "departed"), Lost: n((s) => s.status === "lost"), "Conversion %": m.length ? Math.round((ap / m.length) * 100) + "%" : "—", "Overdue follow-ups": n((s) => active(s) && s.next_followup && s.next_followup < today()) }; });
+    return { id: u.id, Counsellor: u.name, Leads: m.length, Contacted: n((s) => s.status !== "new"), Applied: ap, "Visa approved": n((s) => ["visa_approved", "departed"].includes(s.status)), Abroad: n((s) => s.status === "departed"), Lost: n((s) => s.status === "lost"), "Conversion %": m.length ? Math.round((ap / m.length) * 100) + "%" : "—", "Overdue follow-ups": n((s) => active(s) && !s.followup_off && s.next_followup && s.next_followup < today()) }; });
 }
 
 /* ---------- reports ---------- */

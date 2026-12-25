@@ -3,7 +3,7 @@
 const CRM = window.CRM, { S, K, lab } = CRM;
 const { esc, $, today, addDays, daysTo, fmtD, fmtDT, money, sum, countBy, ic, pill, av, toast, go, rerender, modal, confirmBox, opts, formModal, table, on, exportXlsx, bars } = CRM.ui;
 const active = (s) => !["lost", "departed"].includes(s.status);
-const overdue = (s) => active(s) && s.next_followup && s.next_followup < today();
+const overdue = (s) => active(s) && !s.followup_off && s.next_followup && s.next_followup < today();
 const inRange = (d, a, b) => { const x = String(d || "").slice(0, 10); return (!a || x >= a) && (!b || x <= b); };
 const CONTACT = ["call", "whatsapp", "email", "meeting", "counselling"];
 

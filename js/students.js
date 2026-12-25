@@ -9,7 +9,7 @@ const priPill = (p) => (p ? pill(lab(K.PRIORITY, p), { hot: "red", warm: "amber"
 const rank = (s) => K.STATUS.findIndex((a) => a[0] === s);
 const active = (s) => !["lost", "departed"].includes(s.status);
 const counsellors = () => S.users().filter((u) => u.active && ["counsellor", "senior", "operation", "manager"].includes(u.role)).map((u) => [u.id, `${u.name} (${S.ROLES[u.role]})`]);
-const fuCell = (s) => { if (!s.next_followup || !active(s)) return '<span class="muted">—</span>'; const d = daysTo(s.next_followup); return `<span class="${d < 0 ? "late" : ""}">${d === 0 ? "Today" : d < 0 ? `${-d}d overdue` : fmtD(s.next_followup)}</span>`; };
+const fuCell = (s) => { if (s.followup_off && active(s)) return '<span class="pill">Follow-up off</span>'; if (!s.next_followup || !active(s)) return '<span class="muted">—</span>'; const d = daysTo(s.next_followup); return `<span class="${d < 0 ? "late" : ""}">${d === 0 ? "Today" : d < 0 ? `${-d}d overdue` : fmtD(s.next_followup)}</span>`; };
 CRM.stPill = stPill; CRM.rank = rank;
 
 /* University: দেশ বাছলে সেই দেশের তালিকা আসে (Universities পেজের তালিকা); না থাকলে "Other" দিয়ে লেখা যায় */
@@ -88,12 +88,13 @@ const dtRange = () => {
     default: return null;
   }
 };
-const dtOk = (s) => { const r = dtRange(); if (!r) return true; const v = localDay(F.df === "followup" ? s.next_followup : s.created_at); return !!v && v >= r[0] && v <= r[1]; };
+const dtOk = (s) => { const r = dtRange(); if (!r) return true; const v = localDay(F.df === "followup" ? (s.followup_off ? null : s.next_followup) : s.created_at); return !!v && v >= r[0] && v <= r[1]; };
 /* v1.9: তিন ভাগ — নতুন lead (সাড়া দেওয়া হয়নি), আমার processing student, আর বাকি সবাই */
 const VIEWS = { new: ["🆕 New leads", (s) => s.status === "new"], processing: ["⚙️ Processing", (s) => K.PROCESSING.includes(s.status)], all: ["👥 All students", (s) => s.status !== "new"] };
 const TABS = {
   all: ["All", () => true], leads: ["Leads", (s) => K.LEAD.includes(s.status)],
-  followup: ["Follow-up due", (s) => s.next_followup && s.next_followup <= today() && active(s)],
+  followup: ["Follow-up due", (s) => !s.followup_off && s.next_followup && s.next_followup <= today() && active(s)],
+  fuoff: ["Follow-up off", (s) => !!s.followup_off && active(s)],
   processing: ["Processing", (s) => K.PROCESSING.includes(s.status)], abroad: ["Abroad / Alumni", (s) => s.status === "departed"],
   lost: ["Lost", (s) => s.status === "lost"], unassigned: ["Unassigned", (s) => !s.counsellor_id && active(s)],
 };
@@ -282,6 +283,7 @@ CRM.views.student = (root, [id, tab = "overview"]) => {
       <div><h1>${e(s.name)}</h1><div class="meta"><span class="mono">${e(s.sid)}</span>${edit ? "" : stPill(s.status)}${priPill(s.priority)}<span class="muted mini">Counsellor: <b>${e(s.counsellor_id ? S.uname(s.counsellor_id) : "Unassigned")}</b>${(s.team_ids || []).length ? ` + ${(s.team_ids || []).map((u) => e(S.uname(u))).join(", ")}` : ""}</span>${s.status === "lost" && s.lost_reason ? `<span class="muted mini">Reason: ${e(s.lost_reason)}</span>` : ""}</div></div>
       <div class="act">${S.can.contact(s) && s.phone ? `<a class="btn btn-line sm" href="tel:${e(s.phone)}">${ic("phone")} Call</a><a class="btn btn-line sm" target="_blank" rel="noopener" href="https://wa.me/${e(wa)}">WhatsApp</a>` : ""}
         ${S.can.forward(s) ? `<button class="btn btn-line sm" data-act="fwd" title="Give this student to another counsellor">➜ Forward</button>` : ""}
+        ${edit && active(s) ? `<button class="btn ${s.followup_off ? "btn-primary" : "btn-line"} sm" data-act="fuToggle" title="Turn follow-up reminders on or off for this student">${s.followup_off ? "🔔 Turn follow-up on" : "🔕 Turn follow-up off"}</button>` : ""}
         ${edit ? `<select data-ch="status" aria-label="Status">${opts(K.STATUS.map((a) => [a[0], a[1]]), s.status)}</select><button class="btn btn-line sm" data-act="edit">${ic("edit")} Edit</button>` : ""}
         ${S.can.deleteStudent() ? `<button class="btn btn-bad sm" data-act="del">${ic("trash")}</button>` : ""}</div></div>
     ${edit ? "" : `<div class="viewonly">👁 <b>শুধু দেখার জন্য।</b> এই student আপনাকে assign করা নেই — প্রোফাইল দেখতে পারবেন, কিন্তু ফোন নাম্বার দেখা, কিছু বদলানো বা নিজের করে নেওয়া যাবে না। দরকার হলে student-এর counsellor (${e(s.counsellor_id ? S.uname(s.counsellor_id) : "কেউ নেই")}) আপনাকে forward করতে পারেন।</div>`}
@@ -308,6 +310,9 @@ CRM.views.student = (root, [id, tab = "overview"]) => {
       const uniNew = ("pref_university" in d && d.pref_university !== s.pref_university) || ("pref_country" in d && d.pref_country !== s.pref_country);
       await S.set("students", s.id, d); S.log("update", "student", s.id, s.sid);
       if (uniNew && !malayApp(s.id)) { const cur = { ...s, ...d }; await CRM.emgsAutoInvoice(s.id, cur.pref_country, cur.pref_university); } } }),
+    fuToggle: async (el) => { const off = !s.followup_off; el.disabled = true;
+      try { await S.setFollowupOff(s.id, off); await S.add("notes", { student_id: s.id, type: "internal", text: off ? "Follow-up turned OFF" : "Follow-up turned ON" }).catch(() => {});
+        toast(off ? "Follow-up বন্ধ হলো — এই student-এর আর reminder আসবে না" : "Follow-up চালু হলো — তারিখ: " + fmtD(s.next_followup), "ok"); rerender(); } catch (ex) { toast(ex.message, "bad"); el.disabled = false; } },
     fwd: () => formModal({ title: "Forward " + s.name + " to another counsellor", intro: `<p class="muted">Only the main counsellor, CEO/Admin, Manager, Operation Manager or Developer can do this. The new counsellor becomes the main counsellor; nobody else can take a student by themselves.</p>`,
       fields: [{ k: "to", label: "New main counsellor", type: "select", options: counsellors().filter(([id]) => id !== s.counsellor_id), required: true, full: true }, { k: "keep", label: s.counsellor_id === S.me.id ? "Keep me on this student's team too" : "Keep the current counsellor on the team too", type: "checkbox", full: true }],
       saveLabel: "Forward", onSave: async (d) => { await S.forward(s.id, d.to, d.keep); toast("Forwarded to " + S.uname(d.to), "ok"); } }),
@@ -342,7 +347,7 @@ CRM.views.student = (root, [id, tab = "overview"]) => {
     <div class="card"><h3>Timeline <span class="muted mini">${notes.length} entries</span></h3>
       ${edit ? `<form class="noteform" id="noteForm"><select id="nt">${opts(K.NOTE_TYPES, "call")}</select><div class="muted mini" style="align-self:center">Calls, WhatsApp, counselling advice, complaints — everything goes here.</div>
         <textarea id="nx" rows="3" placeholder="What was discussed? Country / university / budget advice, next step… (আগে নোট লিখুন, তারপর follow-up তারিখ দিন)" required></textarea>
-        <div class="row"><label class="mini muted">Next follow-up <input type="date" id="nf" value="${e(s.next_followup || "")}"></label><button class="btn btn-primary sm" style="margin-left:auto">${ic("plus")} Add to timeline</button></div></form>` : ""}
+        <div class="row"><label class="mini muted">Next follow-up <input type="date" id="nf" value="${e(s.next_followup || "")}" ${s.followup_off ? "disabled" : ""}>${s.followup_off ? " 🔕 Follow-up is off" : ""}</label><button class="btn btn-primary sm" style="margin-left:auto">${ic("plus")} Add to timeline</button></div></form>` : ""}
       <ul class="tl">${notes.map((n) => `<li class="${e(n.type)}"><b>${e(n.type === "status" ? "Status changed" : lab(K.NOTE_TYPES, n.type))}</b> <span class="muted mini">· ${e(S.uname(n.created_by))} · ${fmtDT(n.created_at)}</span><p>${e(n.text)}</p></li>`).join("") || '<li class="muted">No history yet.</li>'}</ul></div></div>`;
   const nf = $("#noteForm", body);
   if (nf) nf.onsubmit = async (ev) => {

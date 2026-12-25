@@ -89,6 +89,7 @@ const PERM_LIST = [
   ["team_watch", "See everyone's work & missed follow-ups", "Team work page, and an alert whenever anyone misses a follow-up"],
   ["live_chat", "Website live chat", "Gets website chat messages (and WhatsApp alerts) and can take the student"],
   ["payroll", "Salary & commission of all staff", "Set salary / commission and mark them paid. Everyone always sees their own pay"],
+  ["visa_progress", "Visa expert — own visa daily progress", "Adds a separate Visa progress form (visa applied + English interview) to this person's Daily progress"],
   ["delete", "Delete students permanently", ""],
 ];
 const DEF_PERMS = {
@@ -96,7 +97,7 @@ const DEF_PERMS = {
   docs: ["manager", "operation", "senior", "counsellor"], docs_verify: ["manager", "operation", "senior"], ielts_manage: ["manager"], finance: ["manager", "accounts"],
   tasks_all: ["manager", "operation", "senior"], reports: ["manager", "operation", "senior", "accounts", "developer"], export: ["manager"], logs: ["manager", "developer"],
   lead_pool: ["counsellor", "senior"], team: [], catalog: ["manager", "operation", "senior", "developer"], emgs_ctl: ["manager", "operation"], delete: [],
-  team_watch: ["manager"], live_chat: ["counsellor", "senior"], payroll: ["accounts"],
+  team_watch: ["manager"], live_chat: ["counsellor", "senior"], payroll: ["accounts"], visa_progress: [],
 };
 let PERMS = JSON.parse(JSON.stringify(DEF_PERMS));
 const is = (...r) => !!me && r.includes(me.role);
@@ -162,6 +163,7 @@ const can = {
   users: () => perm("team"),
   roles: () => is("admin"),
   logs: () => perm("logs"),
+  visaProgress: () => !!me && ((me.extra_perms || []).includes("visa_progress") || (PERMS.visa_progress || []).includes(me.role)),   // v1.13: Admin যাঁকে দেন শুধু তিনি
   progressAll: () => is("admin", "operation"),   // v1.12: Operation Manager-ও সবার daily progress দেখেন
   assets: () => perm("ielts_manage") || is("teacher") || perm("finance"),
 };
@@ -678,6 +680,15 @@ async function setStaffCode(uid, code) {
 const staffName = (u) => (u ? u.full_name || u.name : "");
 /* v1.9: Student ID লিখলে নাম (যেকোনো কর্মী — শুধু নাম আর ID) */
 const normSid = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+/* v1.13: নাম বা ID দিয়ে student খোঁজা (Daily progress) — শুধু নাম আর ID ফেরত আসে */
+async function searchStudents(q) {
+  const t = String(q || "").trim().toLowerCase(), n = normSid(q); if (t.length < 2) return [];
+  const pack = (s) => ({ id: s.id, sid: s.sid, name: s.name }), m = new Map();
+  cache.students.filter((s) => String(s.name || "").toLowerCase().includes(t) || (n.length > 1 && normSid(s.sid).includes(n))).forEach((s) => m.set(s.id, pack(s)));
+  if (LIVE && !(perm("students_all") || perm("students_view") || perm("finance"))) { const { data, error } = await sb.rpc("student_search", { p_q: t }); if (!error) (data || []).forEach((s) => m.set(s.id, pack(s))); }
+  const rank = (s) => (normSid(s.sid) === n ? 0 : String(s.name).toLowerCase().startsWith(t) ? 1 : 2);
+  return [...m.values()].sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name))).slice(0, 8);
+}
 async function lookupSid(sid) {
   const n = normSid(sid); if (n.length < 3) return null;
   const hit = cache.students.find((s) => normSid(s.sid) === n);
@@ -699,6 +710,15 @@ async function setFollowup(id, date) {
   }
   if (r) r.next_followup = d;
   if (!LIVE) save("students");
+  return r;
+}
+/* v1.13: এই student-এর follow-up বন্ধ / চালু। চালু করলে পুরোনো তারিখ থাকলে আজকের তারিখ বসে (হঠাৎ "overdue" দেখায় না) */
+async function setFollowupOff(id, off) {
+  const r = raw("students", id); if (!r) throw new Error("Student not found");
+  const t = dhakaDay(), d = !off && (!r.next_followup || r.next_followup < t) ? t : r.next_followup || null;
+  if (LIVE) { const { error } = await sb.rpc("set_followup_off", { p_student: id, p_off: !!off, p_date: d });
+    if (error) { if (/could not find|does not exist|schema cache/i.test(error.message || "")) throw new Error("Follow-up on/off: Admin-কে update-v1.13 SQL চালাতে বলুন"); fail(error); } }
+  r.followup_off = !!off; r.next_followup = d; if (!LIVE) save("students");
   return r;
 }
 /* Application জমা → status নিজে থেকে "Application Submitted" (আগে থাকলে পিছায় না) */
@@ -936,7 +956,7 @@ async function portalBulkOff(ids) {
   return n;
 }
 CRM.S = {
-  LIVE, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, progressApplied, emgsInvoice, setFollowup, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
+  LIVE, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, searchStudents, progressApplied, emgsInvoice, setFollowup, setFollowupOff, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
   get me() { return me; },
   get recovery() { return recovery; }, set recovery(v) { recovery = v; }, get authError() { return authError; },
   rows: (t) => cache[t].filter((r) => visible(t, r)),
