@@ -12,7 +12,7 @@ const BATCH_F = () => [{ k: "meeting_link", label: "Online class link (Zoom / Me
 const batchForm = (row) => formModal({ title: row ? "Edit batch" : "New batch", fields: BATCH_F(), values: row, onSave: async (d) => { if (row) await S.set("batches", row.id, d); else { const b = await S.add("batches", d); S.log("create", "batch", b.id, b.name); } } });
 
 /* ---------- v1.9: IELTS asset — free (সব student দেখে) আর paid (টাকা দিলে খোলে) ---------- */
-const itabs = (on_) => `<div class="tabs"><a href="#/ielts" class="${on_ === "b" ? "on" : ""}">Batches</a><a href="#/ielts/assets" class="${on_ === "a" ? "on" : ""}">📦 Free &amp; paid assets <em>${S.rows("ielts_assets").length}</em></a></div>`;
+const itabs = CRM.ieltsTabs = (on_) => `<div class="tabs"><a href="#/ielts/admissions" class="${on_ === "c" ? "on" : ""}">📝 Admissions <em>${S.rows("course_admissions").length}</em></a><a href="#/ielts" class="${on_ === "b" ? "on" : ""}">Batches</a><a href="#/ielts/assets" class="${on_ === "a" ? "on" : ""}">📦 Free &amp; paid assets <em>${S.rows("ielts_assets").length}</em></a></div>`;
 function assetForm() {
   const m = CRM.ui.modal("New IELTS asset", `<form id="af"><div class="fgrid">
       <label class="fld full"><span>Title *</span><input id="a_t" required maxlength="200" placeholder="যেমন: Cambridge IELTS 18 — Listening answers"></label>
@@ -69,7 +69,8 @@ function assetsView(root) {
     openA: async (el) => { try { const u = await S.assetOpen(A(el).url); window.open(u, "_blank", "noopener"); } catch (ex) { toast(ex.message, "bad"); } },
     delA: async (el) => { const a = A(el); if (!(await confirmBox(`“${a.title}” মুছে ফেলবেন? Student-রা আর দেখবে না।`, "হ্যাঁ, মুছুন"))) return; try { await S.del("ielts_assets", a.id); S.log("delete", "ielts_asset", a.id, a.title); rerender(); } catch (ex) { toast(ex.message, "bad"); } } });
 }
-CRM.views.ielts = (root, [tab]) => {
+CRM.views.ielts = (root, [tab, sub]) => {
+  if (tab === "admissions" || !S.can.ielts()) return CRM.admissionsView(root, sub);   // v1.14: ভর্তির তালিকা সবার জন্য
   if (tab === "assets") return assetsView(root);
   const mine = S.is("teacher") ? S.rows("batches").filter((b) => b.teacher_id === S.me.id) : S.rows("batches"), en = S.rows("enrollments");
   root.innerHTML = `<div class="ph"><div><span class="kicker">IELTS Centre</span><h1>Batches</h1><p>${mine.filter((b) => b.status === "running").length} running · ${en.filter((e) => e.status === "active").length} active students</p></div>
@@ -81,6 +82,7 @@ CRM.views.ielts = (root, [tab]) => {
 };
 
 CRM.views.batch = (root, [id, tab = "students"]) => {
+  if (!S.can.ielts()) return go("#/ielts/admissions");
   const b = S.get("batches", id);
   if (!b) { root.innerHTML = `<div class="empty">Batch not found. <a href="#/ielts">Back</a></div>`; return; }
   const en = S.rows("enrollments").filter((e) => e.batch_id === id), act = en.filter((e) => e.status === "active"), att = S.rows("attendance").filter((a) => a.batch_id === id).sort((a, c) => String(a.date).localeCompare(String(c.date)));

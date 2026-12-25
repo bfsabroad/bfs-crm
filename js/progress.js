@@ -92,7 +92,8 @@ function writeBox() {
       ${k === "apps" ? '<p class="muted mini">জমা দিলে এই student-দের status নিজে থেকেই “Application Submitted” হয়ে যাবে।</p>' : ""}</div>`;
   const visaCard = S.can.visaProgress() ? `<div class="card pg-visa"><h3><span>🛂 Visa progress — ${fmtD(today())}</span> <span class="pill">Visa expert</span></h3>
     <p class="muted mini">আজ কার কার visa apply করলেন আর কার English interview নিলেন, নাম বা ID দিয়ে খুঁজে যোগ করুন। শুধু লেখা, কোনো ছবি লাগবে না।</p>
-    <div class="pg-kpis"><div class="pg-kpi"><small>Visa applied today</small><b>${draft.visas.length}</b></div><div class="pg-kpi"><small>English interviews today</small><b>${draft.interviews.length}</b></div></div>
+    <div class="pg-kpis"><div class="pg-kpi"><small>Visa applied today</small><b>${draft.visas.length}</b></div><div class="pg-kpi"><small>English interviews today</small><b>${draft.interviews.length}</b></div><div class="pg-kpi"><small>Visa only (not student) applied today</small><b>${CRM.visaToday ? CRM.visaToday() : 0}</b></div></div>
+    <p class="mini">আমাদের student নন, শুধু visa করাচ্ছেন? তাঁদের নাম <a href="#/visaonly"><b>Visa only (not student)</b></a> তালিকায় দিন।</p>
     ${VISA.map(list).join("")}
     <div class="modal-f"><button class="btn btn-primary" data-act="save">${ic("check")} ${r ? "আপডেট করুন" : "জমা দিন"}</button></div></div>` : "";
   return visaCard + `<div class="card"><h3><span>${ic("edit")} আজকের কাজ — ${fmtD(today())}</span> ${r ? '<span class="pill green">জমা হয়েছে</span>' : '<span class="pill amber">এখনো জমা হয়নি</span>'}</h3>

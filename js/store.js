@@ -3,8 +3,8 @@
 const CRM = window.CRM, { ymd, today, addDays } = CRM.ui;
 const CFG = window.CRM_CONFIG || {};
 const LIVE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const TABLES = ["profiles", "students", "notes", "applications", "visas", "documents", "invoices", "payments", "expenses", "batches", "enrollments", "attendance", "mocks", "batch_posts", "tasks", "activity", "chats", "payroll", "pay_records", "daily_progress", "ielts_assets", "asset_access"];
-const OPTIONAL = ["chats", "payroll", "pay_records", "daily_progress", "ielts_assets", "asset_access"];   // update-v1.2.sql চালানোর আগে এগুলো database-এ থাকে না — তখন খালি ধরে নেয়
+const TABLES = ["profiles", "students", "notes", "applications", "visas", "documents", "invoices", "payments", "expenses", "batches", "enrollments", "attendance", "mocks", "batch_posts", "tasks", "activity", "chats", "payroll", "pay_records", "daily_progress", "ielts_assets", "asset_access", "visa_clients", "course_admissions"];
+const OPTIONAL = ["chats", "payroll", "pay_records", "daily_progress", "ielts_assets", "asset_access", "visa_clients", "course_admissions"];   // update-v1.2.sql চালানোর আগে এগুলো database-এ থাকে না — তখন খালি ধরে নেয়
 const cache = {}; TABLES.forEach((t) => (cache[t] = []));
 let me = null, sb = null;
 
@@ -130,6 +130,8 @@ function visible(t, r) {
     case "payroll": return perm("payroll") || r.id === me.id;
     case "pay_records": return perm("payroll") || r.staff_id === me.id;
     case "daily_progress": return is("admin", "operation") || r.created_by === me.id;
+    case "visa_clients": return is("manager", "operation") || perm("visa_progress") || r.created_by === me.id || r.owner_id === me.id;   // v1.14
+    case "course_admissions": return can.courseAll() || r.created_by === me.id;   // v1.14: সবাই যোগ করেন, নিজেরটা দেখেন
     case "ielts_assets": case "asset_access": return true;   // v1.9: সব কর্মী দেখেন; বদলান IELTS-এর দায়িত্বে যাঁরা   // v1.8: নিজেরটা নিজে, সবারটা শুধু CEO/Admin
     default: return true;
   }
@@ -164,6 +166,8 @@ const can = {
   roles: () => is("admin"),
   logs: () => perm("logs"),
   visaProgress: () => !!me && ((me.extra_perms || []).includes("visa_progress") || (PERMS.visa_progress || []).includes(me.role)),   // v1.13: Admin যাঁকে দেন শুধু তিনি
+  visaClients: () => perm("admission") || perm("visa_progress"),   // v1.14: শুধু visa করাবেন এমন client
+  courseAll: () => perm("ielts_manage") || perm("finance") || is("teacher", "operation"),
   progressAll: () => is("admin", "operation"),   // v1.12: Operation Manager-ও সবার daily progress দেখেন
   assets: () => perm("ielts_manage") || is("teacher") || perm("finance"),
 };
@@ -936,6 +940,10 @@ function seed() {
     .forEach(([title, assignees, priority, d, status], i) => mk("tasks", { title, description: "", assignees, priority, deadline: addDays(d), status, progress: { todo: 0, doing: 50, review: 90, done: 100 }[status], comments: [] }, i % 2 ? "u-mgr" : "u-op", -8));
   [["Cambridge IELTS 18 — Listening answers", "IELTS Academic", "free", null, "https://www.example.com/listening-18"], ["Writing Task 2 — 50 band-8 sample essays (PDF)", "IELTS Academic", "paid", 500, "https://www.example.com/essays.pdf"], ["Speaking Part 2 cue cards — Dec 2026", "IELTS General", "paid", 300, "https://www.example.com/cue-cards"]]
     .forEach(([title, course, kind, price, url], i) => mk("ielts_assets", { title, course, kind, price, url, file_name: null, note: kind === "paid" ? "টাকা দিলে খুলে যাবে" : "" }, "u-t1", -i - 1));
+  [["Kamrul Hossain", "01810000001", "Thailand", "Tourist / Visit visa", "approved", -20, -6], ["Nasima Begum", "01810000002", "Malaysia", "Tourist / Visit visa", "approved", -15, -3], ["Rafiqul Islam", "01810000003", "UK", "Family / Dependent visa", "applied", -4, null], ["Sharmin Sultana", "01810000004", "Malaysia", "Work visa", "preparing", null, null]]
+    .forEach(([name, phone, country, visa_type, status, a, d], i) => mk("visa_clients", { name, phone, country, visa_type, status, owner_id: i % 2 ? "u-c2" : "u-c1", applied_on: a == null ? null : addDays(a), decision_on: d == null ? null : addDays(d), fee: 5000, note: "" }, i % 2 ? "u-c2" : "u-c1", -22 + i));
+  [["Mahmudul Hasan", "01910000001", "Spoken English", "admitted", 6000], ["Farzana Yasmin", "01910000002", "IELTS Academic", "admitted", 12000], ["Tariqul Islam", "01910000003", "PTE", "interested", 10000], ["Ruma Akter", "01910000004", "Spoken English", "admitted", 6000]]
+    .forEach(([name, phone, course, status, fee], i) => mk("course_admissions", { name, phone, course, status, fee, admitted_on: addDays(-i * 2), class_time: "Evening", note: "" }, ["u-c1", "u-mod", "u-c2", "u-acc"][i], -i * 2));
   for (let m = 0; m < 4; m++) [["Office Rent", 45000], ["Employee Salary", 380000], ["Facebook Ads", n(30, 60) * 1000], ["Internet & Utility", 9000]].forEach(([category, amount]) => mk("expenses", { category, amount, date: addDays(-m * 30 - 3), note: "" }, "u-acc", -m * 30 - 3));
 }
 
