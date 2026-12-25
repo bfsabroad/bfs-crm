@@ -395,3 +395,11 @@ details.cmt>summary::-webkit-details-marker{display:none}
 .dt-filter .dt-n{color:var(--brand,#0b5)}
 /* একই নাম্বারে দ্বিতীয় student — alert */
 .dup-alert .dup-who{background:var(--bad-soft,#fde8e8);border-left:4px solid var(--bad,#c62828);padding:10px 14px;border-radius:8px;font-size:1.05rem}
+
+/* v1.13: নাম/ID দিয়ে student খোঁজা + Visa progress */
+.pg-sug{display:flex;flex-direction:column;gap:4px;max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:5px;background:var(--surface)}
+.pg-sug button{display:flex;justify-content:space-between;gap:10px;text-align:left;border:0;background:none;padding:8px 10px;border-radius:9px;cursor:pointer;font:inherit;font-size:13.5px;color:inherit}
+.pg-sug button:hover,.pg-sug button:focus{background:var(--gold-soft)}
+.pg-row .pg-area{flex:2 1 260px}.pg-area textarea{width:100%;resize:vertical}
+.pg-note{white-space:pre-wrap;color:var(--muted);font-size:13.5px}
+.pg-visa{border:1.5px solid var(--primary);margin-bottom:16px}
