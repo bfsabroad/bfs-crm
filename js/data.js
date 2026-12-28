@@ -53,7 +53,7 @@ const DOCS_BY_LEVEL = {
   ssc: [
     { id: "ssc", req: true, t: { bn: "SSC সার্টিফিকেট", en: "SSC certificate" } }, { id: "ssc_tr", req: true, t: { bn: "SSC ট্রান্সক্রিপ্ট / মার্কশিট", en: "SSC transcript / marksheet" } },
     { id: "passport", req: true, t: { bn: "পাসপোর্ট", en: "Passport" } },
-    { id: "english", req: false, t: { bn: "English Proficiency (থাকলে দিন)", en: "English proficiency (if you have it)" } },
+    { id: "english", req: false, t: { bn: "English Proficiency (Diploma-তে IELTS লাগে, Foundation-এ থাকলে দিন)", en: "English proficiency (IELTS needed for a Diploma; for Foundation, if you have it)" } },
   ],
   hsc: [
     { id: "ssc", req: true, t: { bn: "SSC সার্টিফিকেট", en: "SSC certificate" } }, { id: "ssc_tr", req: true, t: { bn: "SSC ট্রান্সক্রিপ্ট / মার্কশিট", en: "SSC transcript / marksheet" } },
@@ -89,7 +89,7 @@ const WHY_MALAYSIA = [
   { icon: "bolt", title: { bn: "২০–৩০ দিনে Student Visa", en: "Student visa in 20–30 days" },
     text: { bn: "সব ডকুমেন্ট ঠিক থাকলে Malaysia-র স্টুডেন্ট ভিসা সাধারণত ২০–৩০ দিনে হয়ে যায়।", en: "With complete documents, a Malaysian student visa usually takes 20–30 days." } },
   { icon: "doc", title: { bn: "IELTS ও Bank Statement ছাড়াই", en: "No IELTS, no bank statement" },
-    text: { bn: "SSC-র পর ও Master's-এ IELTS লাগে না। Bachelor's-এর মেইন কোর্সে একটি English টেস্ট লাগে — কিন্তু ভিসা হয় এটা ছাড়াই।", en: "No IELTS after SSC or for Master's. Bachelor's main courses need an English test — but your visa is issued without it." } },
+    text: { bn: "Foundation ও Master's-এ IELTS লাগে না। Diploma-তে IELTS লাগে। Bachelor's-এর মেইন কোর্সেও একটি English টেস্ট লাগে — কিন্তু ভিসা হয় এটা ছাড়াই।", en: "No IELTS for Foundation or Master's. A Diploma needs IELTS. Bachelor's main courses also need an English test — but your visa is issued without it." } },
   { icon: "wallet", title: { bn: "সাশ্রয়ী টিউশন ফি", en: "Affordable tuition" },
     text: { bn: "বাজেট অনুযায়ী ভালো মানের ইউনিভার্সিটি; মান UK, USA, Australia-র সমমান। আপনার খরচ কাউন্সেলর হিসাব করে দেবেন।", en: "Quality universities for every budget, on par with the UK, USA and Australia. Your counsellor will work out your cost." } },
   { icon: "home", title: { bn: "কম খরচে আরামের থাকা", en: "Low living cost" },
@@ -104,7 +104,7 @@ const WHY_MALAYSIA = [
    t = শিরোনাম, d = ছোট বর্ণনা, icon = আইকনের নাম */
 const SERVICES = [
   { icon: "mic", t: { bn: "ইন্টারভিউ ট্রেনিং", en: "Interview training" }, d: { bn: "ইউনিভার্সিটি আর ভিসা ইন্টারভিউয়ের জন্য হাতে-কলমে প্রস্তুতি", en: "Hands-on practice for university and visa interviews" } },
-  { icon: "doc", t: { bn: "ইন্টারন্যাশনাল CV তৈরি", en: "International CV making" }, d: { bn: "বিদেশে পার্ট-টাইম কাজ আর ইন্টার্নশিপের উপযোগী CV বানিয়ে দিই", en: "A CV ready for part-time jobs and internships abroad" } },
+  { icon: "doc", t: { bn: "ইন্টারন্যাশনাল CV তৈরি", en: "International CV making" }, d: { bn: "ভর্তি, ইন্টার্নশিপ আর পড়া শেষে চাকরির উপযোগী CV বানিয়ে দিই", en: "A CV ready for admission, internships and jobs after graduation" } },
   { icon: "plane", t: { bn: "ফ্রি এয়ারপোর্ট পিকআপ", en: "Free airport pickup" }, d: { bn: "মালয়েশিয়ায় নামার পর এয়ারপোর্ট থেকে আমরাই নিয়ে যাই", en: "We pick you up from the airport when you land" } },
   { icon: "home", t: { bn: "ফ্রি বাসা দেখিয়ে দেওয়া", en: "Free help finding a place to live" }, d: { bn: "বাজেটের মধ্যে নিরাপদ, ফার্নিশড রুম খুঁজে দেখিয়ে দিই", en: "We show you safe, furnished rooms within your budget" } },
   { icon: "hand", t: { bn: "মালয়েশিয়ায় ১ মাস সাপোর্ট", en: "1-month student support in Malaysia" }, d: { bn: "প্রথম মাসে SIM, ব্যাংক, ইউনিভার্সিটি রেজিস্ট্রেশনে পাশে থাকি", en: "SIM card, bank and university registration help in month one" } },
@@ -332,7 +332,7 @@ const JOURNEY = [
 
 const FAQ = [
   { q: { bn: "IELTS ছাড়া কি মালয়েশিয়ায় পড়া যাবে?", en: "Can I study in Malaysia without IELTS?" },
-    a: { bn: "হ্যাঁ। SSC-র পর (Foundation/Diploma) ও Master's-এ IELTS লাগে না। Bachelor's-এর মেইন কোর্সের আগে একটি English Proficiency লাগে, তবে সেটা ছাড়াই ভিসা হয়।", en: "Yes. No IELTS is needed after SSC (Foundation/Diploma) or for Master's. Bachelor's main courses need an English proficiency test, but the visa is issued without it." } },
+    a: { bn: "হ্যাঁ, Foundation ও Master's-এ IELTS লাগে না। তবে Diploma-তে IELTS লাগে। Bachelor's-এর মেইন কোর্সের আগে একটি English Proficiency লাগে, তবে সেটা ছাড়াই ভিসা হয়।", en: "Yes, Foundation and Master's need no IELTS. A Diploma does need IELTS. Bachelor's main courses need an English proficiency test, but the visa is issued without it." } },
   { q: { bn: "Bank Statement লাগবে?", en: "Do I need a bank statement?" },
     a: { bn: "আমাদের প্রসেসে Bank Statement-এর ঝামেলা নেই — শুধু সার্টিফিকেট, ট্রান্সক্রিপ্ট আর পাসপোর্ট।", en: "No bank statement hassle in our process — just certificates, transcripts and passport." } },
   { q: { bn: "মোট খরচ কত হতে পারে?", en: "How much will it cost in total?" },
@@ -350,19 +350,19 @@ const FAQ = [
 /* লাইভ চ্যাটের প্রশ্ন-উত্তর — স্টুডেন্ট প্রশ্নে ক্লিক করলে সাথে সাথে এই উত্তর দেখাবে। নতুন প্রশ্ন একই নিয়মে যোগ করুন */
 const CHAT_QA = [
   { q: { bn: "IELTS ছাড়া কি মালয়েশিয়ায় পড়া যাবে?", en: "Can I study in Malaysia without IELTS?" },
-    a: { bn: "হ্যাঁ। SSC-র পর Foundation/Diploma আর Master's-এ IELTS লাগে না। HSC-র পর Bachelor's-এ একটি English টেস্ট (IELTS / PTE / TOEFL / Linguaskill / Duolingo) লাগবে — তবে ভিসা এটা ছাড়াই হয়, মেইন কোর্স শুরুর আগে দিলেই চলে।", en: "Yes. Foundation/Diploma after SSC and Master's need no IELTS. A Bachelor's after HSC needs an English test (IELTS / PTE / TOEFL / Linguaskill / Duolingo) — but the visa is issued without it; you just need it before the main course." } },
+    a: { bn: "হ্যাঁ, Foundation আর Master's-এ IELTS লাগে না। তবে Diploma-তে IELTS লাগে। HSC-র পর Bachelor's-এ একটি English টেস্ট (IELTS / PTE / TOEFL / Linguaskill / Duolingo) লাগবে — তবে ভিসা এটা ছাড়াই হয়, মেইন কোর্স শুরুর আগে দিলেই চলে।", en: "Yes, Foundation and Master's need no IELTS. A Diploma does need IELTS. A Bachelor's after HSC needs an English test (IELTS / PTE / TOEFL / Linguaskill / Duolingo) — but the visa is issued without it; you just need it before the main course." } },
   { q: { bn: "Bank Statement লাগবে?", en: "Do I need a bank statement?" },
     a: { bn: "না, আমাদের প্রসেসে Bank Statement-এর ঝামেলা নেই — পাসপোর্ট, সার্টিফিকেট-মার্কশিট আর ছবি হলেই হয়।", en: "No — our process needs no bank statement. Just your passport, certificates & marksheets and a photo." } },
   { q: { bn: "কী কী ডকুমেন্ট লাগবে?", en: "Which documents do I need?" },
-    a: { bn: "সাধারণত: পাসপোর্ট (কমপক্ষে ১৮ মাস মেয়াদ), SSC/HSC সার্টিফিকেট ও মার্কশিট, সাদা ব্যাকগ্রাউন্ডের পাসপোর্ট সাইজ ছবি। HSC-র পর Bachelor's-এ English টেস্ট, Master's-এ Bachelor's সার্টিফিকেট ও ট্রান্সক্রিপ্ট।", en: "Usually: passport (valid 18+ months), SSC/HSC certificates & marksheets, a passport photo on white. A Bachelor's after HSC also needs an English test; a Master's needs your Bachelor's certificate & transcript." } },
+    a: { bn: "সাধারণত: পাসপোর্ট (কমপক্ষে ১৮ মাস মেয়াদ), SSC/HSC সার্টিফিকেট ও মার্কশিট, সাদা ব্যাকগ্রাউন্ডের পাসপোর্ট সাইজ ছবি। Diploma-তে IELTS, HSC-র পর Bachelor's-এ English টেস্ট, Master's-এ Bachelor's সার্টিফিকেট ও ট্রান্সক্রিপ্ট।", en: "Usually: passport (valid 18+ months), SSC/HSC certificates & marksheets, a passport photo on white. A Diploma needs IELTS; a Bachelor's after HSC needs an English test; a Master's needs your Bachelor's certificate & transcript." } },
   { q: { bn: "মোট খরচ কত হবে?", en: "How much will it cost in total?" },
     a: { bn: "খরচ ইউনিভার্সিটি ও কোর্স ভেদে আলাদা — আপনার জন্য সঠিক খরচ জানতে আমাদের কাউন্সেলরের সাথে কথা বলুন (ফোন, WhatsApp বা অফিসে এসে)।", en: "Costs differ by university and course — please talk to our counsellor for the exact cost for you (phone, WhatsApp or visit our office)." } },
   { q: { bn: "ভিসা পেতে কত দিন লাগে?", en: "How long does the visa take?" },
     a: { bn: "সব ডকুমেন্ট ঠিক থাকলে স্টুডেন্ট ভিসা সাধারণত ২০–৩০ দিনে হয়।", en: "With complete documents, the student visa usually takes 20–30 days." } },
   { q: { bn: "SSC-র পর কী পড়া যায়?", en: "What can I study after SSC?" },
-    a: { bn: "SSC-র পর Foundation (১ বছর, তারপর সরাসরি Bachelor's) বা Diploma (২–৩ বছর) করা যায় — IELTS লাগে না।", en: "After SSC you can do a Foundation (1 year, then straight into a Bachelor's) or a Diploma (2–3 years) — no IELTS needed." } },
+    a: { bn: "SSC-র পর Foundation (১ বছর, তারপর সরাসরি Bachelor's) বা Diploma (২–৩ বছর) করা যায়। Foundation-এ IELTS লাগে না, Diploma-তে IELTS লাগে।", en: "After SSC you can do a Foundation (1 year, then straight into a Bachelor's) or a Diploma (2–3 years). Foundation needs no IELTS; a Diploma does." } },
   { q: { bn: "পড়ার পাশাপাশি পার্ট-টাইম কাজ করা যাবে?", en: "Can I work part-time while studying?" },
-    a: { bn: "স্টুডেন্ট ভিসায় সাধারণত সেমিস্টার ছুটির সময় সপ্তাহে ২০ ঘণ্টা পর্যন্ত পার্ট-টাইম কাজের সুযোগ থাকে (মালয়েশিয়ার নিয়ম অনুযায়ী)।", en: "Student-pass holders can usually work part-time up to 20 hours a week during semester breaks (under Malaysian rules)." } },
+    a: { bn: "না। মালয়েশিয়ার স্টুডেন্ট ভিসা শুধু পড়াশোনার জন্য, এতে কাজ করার অনুমতি নেই। ইমিগ্রেশনের অনুমতি ছাড়া কাজ করা বেআইনি, তাই পড়া ও থাকার খরচ আগে থেকেই ঠিক করে যেতে হবে।", en: "No. A Malaysian student visa is for study only and does not give permission to work. Working without Immigration's approval is illegal, so plan your tuition and living costs before you go." } },
   { q: { bn: "থাকার ব্যবস্থা কেমন? ভাড়া কত?", en: "What about accommodation and rent?" },
     a: { bn: "Fully Furnished রুম, অনেক বাসায় ফ্রি সুইমিং পুল ও জিম। আমরা ফ্রিতে বাসা খুঁজে দিই আর এয়ারপোর্ট থেকে পিকআপ করি। ভাড়া জানতে কাউন্সেলরের সাথে কথা বলুন।", en: "Fully furnished rooms, often with a free pool and gym. We find a home for you for free and pick you up at the airport. Ask a counsellor about rent." } },
   { q: { bn: "কখন ভর্তি হওয়া যায় (ইনটেক)?", en: "When are the intakes?" },

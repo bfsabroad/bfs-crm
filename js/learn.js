@@ -99,7 +99,8 @@ CRM.views.learn = (root) => {
       <div class="card"><h3>📄 Documents by level</h3>${Object.entries(D).map(([k, list]) => `<h4 style="margin:14px 0 6px">${esc(LAB[k] || k)}</h4><ul class="lr-list">${list.map((d) => `<li>${d.req ? "✅" : "➕"} ${esc(d.t.bn)} <span class="muted mini">— ${esc(d.t.en)}</span></li>`).join("")}</ul>`).join("")}
         <p class="muted mini">✅ = must have · ➕ = if available. The student sees the same list on the website.</p></div>
       <div class="card"><h3>🗣 English — key rules</h3><ul class="lr-list">
-        <li>After <b>SSC</b>: Foundation / Diploma usually <b>without IELTS</b>.</li>
+        <li>After <b>SSC</b>: Foundation <b>without IELTS</b>; a Diploma <b>needs IELTS</b>.</li>
+        <li>Work: a student visa gives <b>no permission to work</b>. Never promise part-time work.</li>
         <li>After <b>HSC</b>: an English test (IELTS / PTE / TOEFL / others) is <b>required</b> for a Bachelor's main course.</li>
         <li>After <b>Bachelor's / Master's</b>: IELTS, or an <b>MOI</b> (Medium of Instruction) letter from the previous university can work.</li>
         <li>The student visa is issued even before the English test result for many programmes — check each offer letter.</li></ul>
