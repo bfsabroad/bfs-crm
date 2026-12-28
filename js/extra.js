@@ -66,22 +66,35 @@ CRM.views.visaonly = (root, [tab = "all"]) => {
 
 /* ---------- English course admission ---------- */
 const CST = [["interested", "Interested", "amber"], ["admitted", "Admitted", "green"], ["completed", "Completed", "blue"], ["cancelled", "Cancelled", "muted"]];
-const COURSES = () => [...K.COURSES, "TOEFL", "Other English course"];
+const COURSES = CRM.COURSE_LIST = () => [...K.COURSES, "TOEFL", "Other English course"];
+const PST = CRM.PAY_ST = [["unpaid", "Not paid", "red"], ["partial", "Partly paid", "amber"], ["paid", "Paid", "green"]];
+const payCell = (r) => r.pay_status ? pill(lab(PST, r.pay_status), tone(PST, r.pay_status)) + (+r.paid ? `<br><small class="muted">${money(r.paid)}</small>` : "") : "—";
+/* Daily progress থেকে: ভর্তি আর টাকার অবস্থা "Admissions" তালিকাতেও ওঠে; আগে থাকলে সেটাই আপডেট হয় */
+CRM.courseFind = (name) => { const q = String(name || "").trim().toLowerCase(), l = q ? S.rows("course_admissions").filter((r) => r.name.trim().toLowerCase() === q) : []; return l.length === 1 ? l[0] : null; };
+CRM.courseSync = async (x) => {
+  const same = (r) => digits(r.phone) === digits(x.phone) && r.name.trim().toLowerCase() === x.name.trim().toLowerCase() && r.course === x.course;
+  const old = (x.cid && S.get("course_admissions", x.cid)) || S.rows("course_admissions").find(same);
+  const p = { name: x.name.trim(), phone: x.phone.trim(), course: x.course, status: old && old.status === "completed" ? "completed" : "admitted", admitted_on: (old && old.admitted_on) || today(), note: x.note || (old && old.note) || null };
+  const put = async (o) => old ? (await S.set("course_admissions", old.id, o), old.id) : (await S.add("course_admissions", o)).id;
+  try { return await put({ ...p, pay_status: x.pay, paid: +x.amount || 0 }); }
+  catch (ex) { if (!/column|schema cache/i.test(ex.message)) throw setupMsg(ex); try { return await put(p); } catch (e2) { throw setupMsg(e2); } }   // v1.16 SQL না বসলেও নামটা ওঠে
+};
 const CG = { all: ["All", () => true], spoken: ["Spoken English", (r) => /spoken/i.test(r.course)], ielts: ["IELTS", (r) => /ielts/i.test(r.course)], other: ["Other courses", (r) => !/spoken|ielts/i.test(r.course)] };
 const CF = () => [{ k: "name", label: "Name", required: true }, { k: "phone", label: "Phone", required: true, type: "tel" }, { k: "course", label: "Course", type: "select", options: COURSES(), required: true },
   { k: "status", label: "Status", type: "select", options: CST.map((x) => [x[0], x[1]]), blank: false, def: "admitted" }, { k: "admitted_on", label: "Admission date", type: "date", def: today() }, { k: "class_time", label: "Preferred class time", ph: "Evening, 6 PM" },
-  { k: "fee", label: "Course fee (৳)", type: "number" }, { k: "note", label: "Note", type: "textarea" }];
-const courseForm = (row) => { const m = editor("course_admissions", row ? "Edit course admission" : "New English course admission", CF(), row, "course_admission"); if (row) delBtn(m, "course_admissions", row); return m; };
+  { k: "fee", label: "Course fee (৳)", type: "number" }, { k: "pay_status", label: "Payment", type: "select", options: PST.map((x) => [x[0], x[1]]), blank: false, def: "unpaid" }, { k: "paid", label: "Total paid so far (৳)", type: "number" }, { k: "note", label: "Note", type: "textarea" }];
+const payCheck = (d) => { if (d.pay_status === "unpaid") { if (+d.paid > 0) throw new Error("Payment is “Not paid” but an amount is given"); d.paid = 0; } else if (!(+d.paid > 0)) throw new Error("Give the amount paid so far"); };
+const courseForm = (row) => { const m = editor("course_admissions", row ? "Edit course admission" : "New English course admission", CF(), row, "course_admission", payCheck); if (row) delBtn(m, "course_admissions", row); return m; };
 CRM.admissionsView = (root, tab) => {
   const all = S.rows("course_admissions"), k = CG[tab] ? tab : "all", live = all.filter((r) => ["admitted", "completed"].includes(r.status)), rows = all.filter(CG[k][1]).sort(newest), full = S.can.courseAll();
   root.innerHTML = `<div class="ph"><div><span class="kicker">English course</span><h1>Course admissions</h1><p>${full ? "Everyone's entries" : "Your own entries"} — Spoken English, IELTS and other courses</p></div><div class="ph-act">${S.can.exportData() ? `<button class="btn btn-line" data-act="export">${ic("down")} Excel</button>` : ""}<button class="btn btn-primary" data-act="new">${ic("plus")} New admission</button></div></div>
     ${S.can.ielts() ? CRM.ieltsTabs("c") : ""}
-    ${CRM.ui.guide("admissions", ["Spoken English, IELTS বা অন্য English course-এ কেউ ভর্তি হলে <b>New admission</b> চেপে নাম, ফোন আর course দিন। যেকোনো কর্মী যোগ করতে পারেন।", "আপনি নিজের দেওয়া নামগুলো দেখেন; সব নাম দেখেন Admin, Manager, Operation Manager, Accounts আর teacher।", "ক্লাসের উপস্থিতি আর mock test-এর জন্য student-কে <b>Batches</b> থেকে batch-এ ভর্তি করতে হয়।"])}
-    ${kpis([["Admitted (total)", live.length], ["Spoken English", live.filter(CG.spoken[1]).length], ["IELTS", live.filter(CG.ielts[1]).length], ["Other courses", live.filter(CG.other[1]).length], ["Admitted this month", live.filter((r) => inMonth(r.admitted_on)).length]])}
+    ${CRM.ui.guide("admissions", ["Spoken English, IELTS বা অন্য English course-এ কেউ ভর্তি হলে <b>New admission</b> চেপে নাম, ফোন আর course দিন। যেকোনো কর্মী যোগ করতে পারেন।", "টাকা দিয়েছেন কি না <b>Payment</b>-এ বাছুন: Paid, Partly paid বা Not paid। Daily progress-এ দিলেও এখানে নিজে উঠে যায়।", "আপনি নিজের দেওয়া নামগুলো দেখেন; সব নাম দেখেন Admin, Manager, Operation Manager, Accounts আর teacher।", "ক্লাসের উপস্থিতি আর mock test-এর জন্য student-কে <b>Batches</b> থেকে batch-এ ভর্তি করতে হয়।"])}
+    ${kpis([["Admitted (total)", live.length], ["Spoken English", live.filter(CG.spoken[1]).length], ["IELTS", live.filter(CG.ielts[1]).length], ["Other courses", live.filter(CG.other[1]).length], ["Payment not complete", live.filter((r) => r.pay_status && r.pay_status !== "paid").length], ["Admitted this month", live.filter((r) => inMonth(r.admitted_on)).length]])}
     <div class="tabs">${Object.keys(CG).map((x) => `<a href="#/ielts/admissions/${x}" class="${x === k ? "on" : ""}">${CG[x][0]} <em>${all.filter(CG[x][1]).length}</em></a>`).join("")}</div>
     ${table([{ label: "Name", get: who }, { label: "Course", get: (r) => esc(r.course) }, { label: "Status", get: (r) => pill(lab(CST, r.status), tone(CST, r.status)) }, { label: "Admission date", get: (r) => fmtD(r.admitted_on) }, { label: "Class time", get: (r) => esc(r.class_time || "—") },
-      { label: "Fee", get: (r) => (r.fee ? money(r.fee) : "—") }, { label: "Added by", get: (r) => esc(S.uname(r.created_by)) }, { label: "Note", get: (r) => `<span class="mini">${esc(String(r.note || "").slice(0, 90))}</span>` }], rows, { empty: "No admission yet" })}`;
+      { label: "Fee", get: (r) => (r.fee ? money(r.fee) : "—") }, { label: "Payment", get: payCell }, { label: "Added by", get: (r) => esc(S.uname(r.created_by)) }, { label: "Note", get: (r) => `<span class="mini">${esc(String(r.note || "").slice(0, 90))}</span>` }], rows, { empty: "No admission yet" })}`;
   on(root, { new: () => courseForm(), row: (el) => courseForm(S.get("course_admissions", el.dataset.id)),
-    export: () => exportXlsx("course-admissions-" + today(), rows.map((r) => ({ Name: r.name, Phone: r.phone, Course: r.course, Status: lab(CST, r.status), "Admission date": r.admitted_on, "Class time": r.class_time, Fee: r.fee, "Added by": S.uname(r.created_by), Note: r.note }))) });
+    export: () => exportXlsx("course-admissions-" + today(), rows.map((r) => ({ Name: r.name, Phone: r.phone, Course: r.course, Status: lab(CST, r.status), "Admission date": r.admitted_on, "Class time": r.class_time, Fee: r.fee, Payment: lab(PST, r.pay_status), Paid: r.paid, "Added by": S.uname(r.created_by), Note: r.note }))) });
 };
 })();
