@@ -12,8 +12,8 @@ const NAV = [
   ["unis", "Universities & EMGS", "globe", () => S.can.students() || S.can.admission()],
   ["learn", "Course finder & learning", "book", () => S.can.students() || S.can.admission()],
   ["emgs", "EMGS progress", "chart", () => S.can.admission() || S.can.emgsCtl()],
-  ["applications", "Applications", "file", () => S.can.admission()],
-  ["visa", "Visa", "plane", () => S.can.admission()],
+  /* v1.22.0: "Applications" আর "Visa" মেনু বাদ। প্রতিটা student-এর আবেদন আর visa থাকে প্রোফাইলের Applications & Visa ট্যাবে।
+     ফেরাতে: ["applications", "Applications", "file", () => S.can.admission()], ["visa", "Visa", "plane", () => S.can.admission()], */
   ["visaonly", "Visa only (not student)", "plane", () => S.can.visaClients()],
   ["documents", "Documents", "folder", () => S.can.admission()],
   ["ielts", "English course & IELTS", "book", () => true],

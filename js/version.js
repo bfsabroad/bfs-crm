@@ -1,34 +1,51 @@
-/* ===== Version তালিকা: কোন version-এ কী বদলেছে (সব staff দেখেন, মেনুর নিচে) =====
-   নতুন কিছু live করলে সবার উপরে একটা লাইন যোগ করুন। পুরো কপি থাকে "ভার্সন" ফোল্ডারে, তাই যেকোনো আগের version-এ ফেরা যায়। */
+/* ===== Release notes: কোন version-এ কী বদলেছে (সব staff দেখেন, মেনুর নিচে) =====
+   নম্বরের নিয়ম (সবাই যেভাবে গোনে): বড়.নতুন-কিছু.ছোট-ঠিক
+     2.0.0  = পুরো CRM বড় রকম বদলালে   1.23.0 = নতুন কিছু যোগ বা বাদ গেলে   1.22.1 = ছোট ভুল ঠিক হলে
+   নতুন release live করলে সবার উপরে যোগ করুন। ধরন: New, Improved, Fixed, Removed। লেখা ছোট, সহজ ইংরেজিতে।
+   পুরো কপি থাকে "ভার্সন" ফোল্ডারে, তাই আগের যেকোনো version-এ ফেরা যায়। */
 (() => {
 const { esc, modal } = CRM.ui;
-const VERSIONS = [
-  { v: "1.21", date: "29 Dec 2026", items: [["Website", "ইউনিভার্সিটির EMGS ফি মেলানোর সময় এগিয়ে সকাল ১১:৪০-এর কাছাকাছি আনা হয়েছে (আগে দুপুর ২টা থেকে ৩টায় হতো)।"]] },
-  { v: "1.20", date: "29 Dec 2026", items: [["CRM + Website", "খোলার সময় সাদা BFS লোগো, মেরুন পেছনে, চারপাশে প্লেন ঘোরে।"]] },
-  { v: "1.19", date: "29 Dec 2026", items: [
-    ["CRM", "Activity log-এ শেষ ৫ দিন থাকে, পুরোনোগুলো নিজে থেকে Google Sheet-এ যায়।"],
-    ["CRM", "EMGS progress এখন প্রতিদিন সকাল ১১:৪০-এ নিজে থেকে আসে (আগে ৮টায়)।"],
-    ["CRM", "ছবি বদলানোর option শুধু CEO-র।"],
-    ["CRM", "IELTS ইনভয়েসে নতুন নাম: IELTS Centre Bangladesh।"],
-    ["CRM", "মেনুর নিচে version নম্বর, চাপলে এই তালিকা।"],
-    ["Website", "\"আমাদের সম্পর্কে\" পাতায় CEO-র অংশ নতুন সাজে, আর সব পাতায় IELTS Centre Bangladesh।"]] },
-  { v: "1.18", date: "29 Dec 2026", items: [
-    ["CRM", "আগের চেয়ে দ্রুত খোলে: সব তালিকা একসাথে আসে, Activity log আসে পরে।"],
-    ["CRM", "অন্য জায়গায় login থাকা অবস্থায় নতুন জায়গায় login করলে আর খালি দেখায় না।"],
-    ["Website", "\"আমাদের সম্পর্কে\" পাতায় শুধু CEO।"]] },
-  { v: "1.17", date: "29 Dec 2026", items: [["CRM + Website", "খোলার সময় BFS লোগো ঘিরে প্লেন ঘোরে।"]] },
-  { v: "1.16", date: "28 Dec 2026", items: [
-    ["CRM", "Daily progress-এ IELTS ভর্তি আর টাকা লেখা যায়।"],
-    ["Website", "লাইভ চ্যাটের দুইটা ভুল উত্তর ঠিক: work permission আর Diploma-র IELTS।"]] },
-  { v: "1.14", date: "25 Dec 2026", items: [["CRM", "Visa only (not student) client আর English course admission।"]] },
-  { v: "1.13", date: "25 Dec 2026", items: [["CRM", "নিজের notification, নাম দিয়ে student খোঁজা, Visa progress, follow-up বন্ধ বা চালু।"]] },
+const RELEASES = [
+  { v: "1.22.0", date: "29 December 2026", list: [
+    ["Improved", "Release notes now use standard version numbers and show what is new, improved, fixed or removed."],
+    ["Removed", "Applications and Visa pages in the menu. Open a student's profile to see their applications and visa."]] },
+  { v: "1.21.0", date: "29 December 2026", list: [
+    ["Improved", "University EMGS fees are checked earlier in the day.", "Website"]] },
+  { v: "1.20.0", date: "29 December 2026", list: [
+    ["Improved", "New loading screen with the white BFS logo.", "CRM and website"]] },
+  { v: "1.19.0", date: "29 December 2026", list: [
+    ["New", "Version number and release notes at the bottom of the menu."],
+    ["New", "Activity older than 5 days moves to Google Sheets automatically."],
+    ["Improved", "EMGS progress updates every day at 11:40 AM."],
+    ["Improved", "Student lists load faster."],
+    ["Improved", "IELTS invoices show the new name, IELTS Centre Bangladesh."],
+    ["Improved", "New design for the CEO section on the About page.", "Website"],
+    ["Removed", "Changing your own profile photo. Only the CEO account can do this now."]] },
+  { v: "1.18.0", date: "29 December 2026", list: [
+    ["Improved", "The CRM opens faster."],
+    ["Fixed", "Lists no longer appear empty after logging in on a second device."],
+    ["Improved", "The About page shows only the CEO.", "Website"]] },
+  { v: "1.17.0", date: "29 December 2026", list: [
+    ["New", "Loading animation with the BFS logo.", "CRM and website"]] },
+  { v: "1.16.0", date: "28 December 2026", list: [
+    ["New", "IELTS admissions and payments in Daily progress."],
+    ["Fixed", "Live chat answers about work permission and IELTS for Diploma.", "Website"]] },
+  { v: "1.15.0", date: "27 December 2026", list: [
+    ["New", "Daily progress and other CRM records are copied to Google Sheets automatically."]] },
+  { v: "1.14.0", date: "25 December 2026", list: [
+    ["New", "Visa-only clients and English course admissions."]] },
+  { v: "1.13.0", date: "25 December 2026", list: [
+    ["New", "Personal notifications, student search by name and Visa progress."],
+    ["New", "Turn follow-ups on or off for each student."]] },
 ];
-const KEY = "bfscrm-seen-version", seen = () => { try { return localStorage.getItem(KEY); } catch (e) { return VERSIONS[0].v; } };
-CRM.versionTag = () => `<button type="button" class="ver" id="verB">Version ${esc(VERSIONS[0].v)} · ${esc(VERSIONS[0].date)}${seen() === VERSIONS[0].v ? "" : ' <i>New</i>'}</button>`;
+const COLOR = { New: "green", Improved: "blue", Fixed: "amber", Removed: "red" }, OPEN = 4, now = RELEASES[0];
+const KEY = "bfscrm-seen-version", seen = () => { try { return localStorage.getItem(KEY); } catch (e) { return now.v; } };
+const item = ([kind, text, where]) => `<li><span class="pill ${COLOR[kind]}">${kind}</span><span>${esc(text)}${where ? ` <small>${esc(where)}</small>` : ""}</span></li>`;
+const rel = (r) => `<section class="rel"><h4>Version ${esc(r.v)}${r === now ? ' <span class="pill maroon">Current</span>' : ""}<time>${esc(r.date)}</time></h4><ul>${r.list.map(item).join("")}</ul></section>`;
+CRM.versionTag = () => `<button type="button" class="ver" id="verB">Version ${esc(now.v)}${seen() === now.v ? "" : " <i>New</i>"}</button>`;
 CRM.showVersions = () => {
-  try { localStorage.setItem(KEY, VERSIONS[0].v); } catch (e) {}
+  try { localStorage.setItem(KEY, now.v); } catch (e) {}
   const dot = document.querySelector("#verB i"); if (dot) dot.remove();
-  modal("What's new", `<ol class="vers">${VERSIONS.map((x, i) => `<li><h4>Version ${esc(x.v)} <small>${esc(x.date)}</small>${i ? "" : '<span class="pill">Now</span>'}</h4><ul>${x.items.map(([w, t]) => `<li><b>${esc(w)}:</b> ${esc(t)}</li>`).join("")}</ul></li>`).join("")}</ol>
-    <p class="muted mini">কোনো সমস্যা হলে Admin-কে version নম্বরটা বলুন। আগের version-এর পুরো কপি রাখা আছে, দরকার হলে ফেরা যায়।</p>`);
+  modal("Release notes", `${RELEASES.slice(0, OPEN).map(rel).join("")}<details class="rel-old"><summary>Earlier versions</summary>${RELEASES.slice(OPEN).map(rel).join("")}</details>`);
 };
 })();
