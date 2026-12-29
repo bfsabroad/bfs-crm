@@ -403,3 +403,14 @@ details.cmt>summary::-webkit-details-marker{display:none}
 .pg-row .pg-area{flex:2 1 260px}.pg-area textarea{width:100%;resize:vertical}
 .pg-note{white-space:pre-wrap;color:var(--muted);font-size:13.5px}
 .pg-visa{border:1.5px solid var(--primary);margin-bottom:16px}
+
+/* লোডিং: BFS লোগোর চারপাশে প্লেন ঘোরে ("Loading…" লেখার বদলে) */
+.bfs-ld{position:relative;display:grid;place-items:center;width:190px;height:190px;margin:0 auto;color:var(--primary)}
+.login .bfs-ld img,.bfs-ld img{width:104px;height:auto;margin:0;display:block;animation:bfsLdP 2.4s ease-in-out infinite}
+.bfs-ld::before{content:"";position:absolute;inset:12px;border-radius:50%;border:2px dotted var(--gold);opacity:.55}
+.bfs-ld-o{position:absolute;inset:0;animation:bfsLdR 2.4s linear infinite}
+.bfs-ld-o::before{content:"";position:absolute;inset:11px;border-radius:50%;background:conic-gradient(transparent 30%,var(--gold) 70%,currentColor);-webkit-mask:radial-gradient(farthest-side,#0000 calc(100% - 4px),#000 calc(100% - 3.5px));mask:radial-gradient(farthest-side,#0000 calc(100% - 4px),#000 calc(100% - 3.5px))}
+.bfs-ld-o svg{position:absolute;left:50%;top:-5px;width:36px;height:36px;margin-left:-16px;fill:currentColor}
+@keyframes bfsLdR{to{transform:rotate(360deg)}}
+@keyframes bfsLdP{50%{transform:scale(1.05)}}
+@media (prefers-reduced-motion:reduce){.bfs-ld img,.bfs-ld-o{animation:none}}
