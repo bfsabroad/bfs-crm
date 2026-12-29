@@ -418,4 +418,6 @@ details.cmt>summary::-webkit-details-marker{display:none}
 .bfs-ld-o svg{position:absolute;left:50%;top:-5px;width:36px;height:36px;margin-left:-16px;fill:currentColor}
 @keyframes bfsLdR{to{transform:rotate(360deg)}}
 @keyframes bfsLdP{50%{transform:scale(1.05)}}
+/* সাদা লোগো, মেরুন পেছনে (v1.20) */
+.bfs-ld.w{width:250px;height:250px;color:#fff}.login .bfs-ld.w img,.bfs-ld.w img{width:146px}.bfs-ld.w::before{border-color:#f1d9a6}.bfs-ld.w .bfs-ld-o svg{width:42px;height:42px;margin-left:-19px;top:-9px}
 @media (prefers-reduced-motion:reduce){.bfs-ld img,.bfs-ld-o{animation:none}}
