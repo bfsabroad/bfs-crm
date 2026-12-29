@@ -217,6 +217,6 @@ if (S.LIVE) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastSync > 300000) autoSync(); });
 }
 
-app.innerHTML = '<div class="login"><div class="card"><p class="muted">Loading…</p></div></div>';
+app.innerHTML = '<div class="login"><div class="card"><div class="bfs-ld" role="status" aria-label="Loading"><img src="assets/bfs-logo.png" alt=""><span class="bfs-ld-o"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23 12c0-1.2-1.6-1.8-3-1.8h-5.2L9.5 1.5H7.2l2.6 8.7H5.2L3.2 7.6H1.5L2.7 12 1.5 16.4h1.7l2-2.6h4.6l-2.6 8.7h2.3l5.3-8.7H20c1.4 0 3-.6 3-1.8z"/></svg></span></div></div></div>';
 S.init().then(() => { if (!S.me && S.pendingVerify) verifyView(S.pendingVerify); else if (!S.me && S.authError) loginView(S.authError); else start(); }).catch((ex) => { console.error(ex); loginView(ex.message); });
 })();
