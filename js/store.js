@@ -233,7 +233,7 @@ function refreshEmgs() {
     fetch(url, { cache: "no-cache" }).then((r) => r.json()).then((d) => {
       if (!d || !d.emgs) return;
       try { localStorage.setItem(EMGS_LIVE_KEY, JSON.stringify({ at: Date.now(), d: d.emgs })); } catch (e) {}
-      if (applyLiveEmgs(d.emgs)) { useCat(); window.dispatchEvent(new Event("crm:render")); }
+      if (applyLiveEmgs(d.emgs)) { useCat(); if (!busy) window.dispatchEvent(new Event("crm:render")); }
     }).catch(() => {});
   } catch (e) {}
 }
@@ -284,8 +284,8 @@ const applyRoles = (c) => { Object.keys(ROLES).forEach((k) => { if (!BASE_ROLES.
 /* বিভাগ (department): মূল তালিকা + Admin-এর যোগ করা (settings-এর "depts") */
 const BASE_DEPTS = [...K.DEPTS];
 const applyDepts = (list) => { K.DEPTS.length = 0; K.DEPTS.push(...BASE_DEPTS, ...(Array.isArray(list) ? list : []).filter((d) => d && !BASE_DEPTS.includes(d))); };
-async function loadPerms() {
-  await loadCatalog(); refreshEmgs();
+async function loadPerms(cat) {
+  await (cat || loadCatalog()); refreshEmgs();
   if (LIVE) { const { data } = await sb.from("settings").select("key,value").in("key", ["perms", "roles", "depts"]); const v = (k) => ((data || []).find((r) => r.key === k) || {}).value; applyRoles(v("roles")); applyDepts(v("depts")); PERMS = cleanPerms(v("perms")); }
   else { const r = localStorage.getItem(LS + "roles"); applyRoles(r ? JSON.parse(r) : null); const d = localStorage.getItem(LS + "depts"); applyDepts(d ? JSON.parse(d) : null); const v = localStorage.getItem(LS + "perms"); PERMS = cleanPerms(v ? JSON.parse(v) : null); }
 }
@@ -409,25 +409,39 @@ let STU_COLS = "*";
 async function stuCols() { try { const { data, error } = await sb.rpc("student_columns"); if (!error && Array.isArray(data) && data.length) STU_COLS = data.join(","); } catch (e) {} return STU_COLS; }
 async function fetchAll(t) {
   const out = [], max = t === "activity" ? 1000 : 1e9, cols = t === "students" ? STU_COLS : "*";
+  const nums = t === "students" && STU_COLS !== "*" ? sb.rpc("my_student_contacts").then((r) => r) : null;   // নাম্বারের তালিকা একই সাথে আসে
   for (let from = 0; out.length < max; from += 1000) {
     const { data, error } = await sb.from(t).select(cols).order("created_at", { ascending: t !== "activity" }).range(from, from + 999);
     if (error) { if (!OPTIONAL.includes(t)) console.warn(t, error.message); break; }
     out.push(...data); if (data.length < 1000) break;
   }
-  if (t === "students" && STU_COLS !== "*") {
-    const { data } = await sb.rpc("my_student_contacts"); const m = new Map((data || []).map((c) => [c.id, c]));
+  if (nums) {
+    const { data } = await nums; const m = new Map((data || []).map((c) => [c.id, c]));
     out.forEach((s) => { const c = m.get(s.id); s.phone = c ? c.phone : null; s.whatsapp = c ? c.whatsapp : null; });
   }
   return out;
 }
-async function loadAll(uid, light) {   /* light = নিজে থেকে হওয়া হালকা রিলোড: activity লগ (সবচেয়ে বড় তালিকা) বাদ */
+/* v1.18: সব তালিকা একসাথে চাওয়া হয় (আগে একটার পর একটা), আর Activity log আসে CRM খোলার পরে, পেছনে */
+let busy = 0;      // তথ্য আসার মাঝপথে পাতা আঁকা হয় না (নাহলে এক মুহূর্ত খালি CRM দেখায়)
+async function loadAll(uid, light, cat) { busy++; try { await loadLists(uid, light, cat); } finally { busy--; } if (!light) loadLogs(); }
+async function loadLists(uid, light, cat) {
+  const rest = TABLES.filter((t) => t !== "profiles" && t !== "activity");
+  const cols = stuCols(), perms = loadPerms(cat), lists = Promise.all(rest.map((t) => (t === "students" ? cols.then(() => fetchAll(t)) : fetchAll(t))));
+  perms.catch(() => {}); lists.catch(() => {});      // নিচে await-এ ধরা হয়; আগেই ব্যর্থ হলে browser যেন অভিযোগ না করে
   cache.profiles = await fetchAll("profiles");
   me = cache.profiles.find((p) => p.id === uid) || null;
-  await stuCols();
-  await loadPerms();
   if (!me || !me.active) { const pending = me; me = null; await sb.auth.signOut(); throw new Error(pending ? "Your account is waiting for approval by the Admin." : "No profile found for this account."); }
-  const rest = TABLES.filter((t) => t !== "profiles" && !(light && t === "activity"));
-  (await Promise.all(rest.map(fetchAll))).forEach((rows, i) => (cache[rest[i]] = rows));
+  await perms;
+  (await lists).forEach((rows, i) => (cache[rest[i]] = rows));
+}
+/* Activity log (সবচেয়ে বড় তালিকা): CRM খোলার পরে পেছনে আসে */
+let logsReady = !LIVE;
+async function loadLogs() {
+  if (!LIVE || !me || !perm("logs")) return;
+  const who = me.id, got = await fetchAll("activity").catch(() => null); if (!got || !me || me.id !== who) return;
+  const ids = new Set(got.map((r) => r.id)); cache.activity = [...got, ...cache.activity.filter((r) => !ids.has(r.id))];
+  logsReady = true;
+  if (!busy && /^#\/(settings\/log|team)/.test(location.hash) && !document.querySelector(".modal-bg") && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName)) window.dispatchEvent(new Event("crm:render"));
 }
 /* ---------- নতুন ডিভাইসে ইমেইল যাচাই: পাসওয়ার্ডের পর ইমেইলে কোড/লিংক; যাচাই না হলে database কোনো ডেটা দেয় না ---------- */
 let pendingVerify = null, demoPending = null;
@@ -477,14 +491,15 @@ async function init() {
     await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
     sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
     if (recovery) sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") recovery = true; });
-    await loadCatalog();
+    const cat = loadCatalog();
     const { data } = await sb.auth.getSession();
     if (recovery || authError) history.replaceState(null, "", location.pathname);   // লিংকের token ঠিকানা থেকে সরানো
     if (!data.session) recovery = false;
     if (data.session) {
       if (await needsCode() && !recovery) await sb.auth.signOut({ scope: "local" });
-      else { const v = recovery ? { state: "ok" } : await deviceCheck(); if (v.state === "need") pendingVerify = v; else await loadAll(data.session.user.id); }
+      else { const v = recovery ? { state: "ok" } : await deviceCheck(); if (v.state === "need") pendingVerify = v; else await loadAll(data.session.user.id, false, cat); }
     }
+    await cat;
     return;
   }
   TABLES.forEach((t) => { const v = localStorage.getItem(LS + t); if (v) cache[t] = JSON.parse(v); });
@@ -499,6 +514,7 @@ async function login(a, password) {
     const { data, error } = await sb.auth.signInWithPassword({ email: toEmail(a), password }); if (error) throw new Error(/invalid/i.test(error.message) ? "Wrong login ID or password" : error.message);
     if (await needsCode()) { const e = new Error("Enter the 6-digit code from your authenticator app"); e.mfa = true; throw e; }
     await needDevice();
+    await sb.rpc("claim_session").then((r) => r, () => {});      // আগে এই জায়গাটা নিজের করে নেয়, তারপর তথ্য চায়; উল্টো হলে database খালি তালিকা দেয়
     await loadAll(data.user.id);
   }
   else {
@@ -539,7 +555,7 @@ async function reload(light) { if (LIVE && me) { if (await kickCheck()) { window
 /* ---------- 2-step login (authenticator app) ---------- */
 async function needsCode() { try { const { data } = await sb.auth.mfa.getAuthenticatorAssuranceLevel(); return !!data && data.nextLevel === "aal2" && data.currentLevel !== "aal2"; } catch (e) { console.warn(e); return false; } }
 async function mfaFactor() { const { data, error } = await sb.auth.mfa.listFactors(); fail(error); return (data.totp || []).find((f) => f.status === "verified") || null; }
-async function mfaLogin(code) { const f = await mfaFactor(); if (!f) throw new Error("No authenticator is set up"); const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: f.id, code }); if (error) throw new Error("Wrong or expired code"); const { data } = await sb.auth.getUser(); await needDevice(); await loadAll(data.user.id); await claimSession(); log("login", "user", me.id, "2-step · " + navigator.userAgent.slice(0, 100)); }
+async function mfaLogin(code) { const f = await mfaFactor(); if (!f) throw new Error("No authenticator is set up"); const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: f.id, code }); if (error) throw new Error("Wrong or expired code"); const { data } = await sb.auth.getUser(); await needDevice(); await sb.rpc("claim_session").then((r) => r, () => {}); await loadAll(data.user.id); log("login", "user", me.id, "2-step · " + navigator.userAgent.slice(0, 100)); }
 async function mfaEnroll() { const old = await sb.auth.mfa.listFactors(); for (const f of (old.data && old.data.all) || []) if (f.status !== "verified") await sb.auth.mfa.unenroll({ factorId: f.id }); const { data, error } = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "BFS CRM " + Date.now() }); fail(error); return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret }; }
 async function mfaConfirm(factorId, code) { const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code }); if (error) throw new Error("Wrong or expired code"); log("2fa-on", "user", me.id, ""); }
 async function mfaOff() { const f = await mfaFactor(); if (f) { const { error } = await sb.auth.mfa.unenroll({ factorId: f.id }); fail(error); log("2fa-off", "user", me.id, ""); } }
@@ -964,7 +980,7 @@ async function portalBulkOff(ids) {
   return n;
 }
 CRM.S = {
-  LIVE, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, searchStudents, progressApplied, emgsInvoice, setFollowup, setFollowupOff, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
+  LIVE, logsReady: () => logsReady, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, searchStudents, progressApplied, emgsInvoice, setFollowup, setFollowupOff, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
   get me() { return me; },
   get recovery() { return recovery; }, set recovery(v) { recovery = v; }, get authError() { return authError; },
   rows: (t) => cache[t].filter((r) => visible(t, r)),
