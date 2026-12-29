@@ -155,7 +155,7 @@ function render() {
   old.replaceWith(page);
   try { CRM.views[route](page, args); addGuide(page, route, args); }
   catch (ex) { console.error(ex); page.innerHTML = `<div class="empty">Something went wrong on this page: ${esc(ex.message)}</div>`; }
-  /* v1.3: CRM খোলার সময় আর EMGS চেক হয় না (CRM ধীর হতো) — Supabase প্রতিদিন সকাল ১১:৪০-এ নিজেই আনে; EMGS পেজের ↻ চাপলে এখনই */
+  /* v1.3: CRM খোলার সময় আর EMGS চেক হয় না (CRM ধীর হতো) — Supabase দিনে ৩ বার (১১টা, ৪টা, ৭টা) নিজেই আনে; EMGS পেজের ↻ চাপলে এখনই */
 
 }
 /* v1.9: নতুন খবর এলে ঘণ্টার সংখ্যা বদলায়, আর browser alert চালু থাকলে phone/computer-এ notification যায় */
@@ -205,6 +205,8 @@ window.addEventListener("crm:render", render);
 let lastSync = Date.now();
 async function autoSync() {
   const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  /* অন্য ট্যাবে কাজ করার সময়: শুধু EMGS-এর খবরটুকু দেখে (খুব ছোট), যাতে browser alert সাথে সাথে আসে */
+  if (S.me && document.hidden && "Notification" in window && Notification.permission === "granted") { try { await S.loadEmgsNews(); bellCount(); pushAlerts(); } catch (ex) {} return; }
   if (!S.me || document.hidden || document.querySelector(".modal-bg") || typing) return;
   try { await S.reload(true); lastSync = Date.now(); render(); pushAlerts(); } catch (ex) { console.warn("sync failed", ex); }
 }

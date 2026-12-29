@@ -6,6 +6,9 @@
 (() => {
 const { esc, modal } = CRM.ui;
 const RELEASES = [
+  { v: "1.23.0", date: "29 December 2026", list: [
+    ["New", "Everyone gets a notification when a student's EMGS progress changes."],
+    ["Improved", "EMGS progress updates three times a day: 11 AM, 4 PM and 7 PM."]] },
   { v: "1.22.0", date: "29 December 2026", list: [
     ["Improved", "Release notes now use standard version numbers and show what is new, improved, fixed or removed."],
     ["Removed", "Applications and Visa pages in the menu. Open a student's profile to see their applications and visa."]] },

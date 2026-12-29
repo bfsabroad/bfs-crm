@@ -245,7 +245,7 @@ const emgsPaid = (s) => {
 };
 const isMalay = (s) => s.pref_country === "Malaysia" || cache.applications.some((a) => a.student_id === s.id && a.country === "Malaysia") || cache.visas.some((v) => v.student_id === s.id && v.country === "Malaysia");
 async function emgsCheck(list) {
-  /* v1.3: Supabase নিজেই EMGS-এর পেজে খোঁজে (প্রতিদিন সকাল ১১:৪০-এ সবার, আর এই বোতামে এখনই) — Google Script লাগে না */
+  /* v1.3: Supabase নিজেই EMGS-এর পেজে খোঁজে (প্রতিদিন সকাল ১১টা, বিকাল ৪টা আর সন্ধ্যা ৭টায় সবার, আর এই বোতামে এখনই) — Google Script লাগে না */
   if (LIVE) {
     list = list.filter((s) => s.passport_no).slice(0, 25);
     if (!list.length) throw new Error("No passport number to check");
@@ -334,6 +334,15 @@ async function add(t, obj) {
   if (t === "invoices" && !r.no) r.no = nextNo("invoices", "no", "INV-", 5);
   if (t === "payments" && !r.receipt_no) r.receipt_no = nextNo("payments", "receipt_no", "RC-", 5);
   cache[t].push(r); save(t); return r;
+}
+/* v1.23.0: EMGS % বদলালে সব কর্মী খবর পান। database-এর emgs_news() গত ৭ দিনের বদল দেয় (নাম, ID, %);
+   database-এ ওটা না থাকলে নিজের দেখা নোট থেকেই পড়া হয় */
+const EMGS_RE = /^EMGS (?:progress )?(\d{1,3})% → (\d{1,3})%(?: — (.*?))?(?: \((?:auto from EMGS|updated by .*)\))?$/;
+let emgsGot = null;
+async function loadEmgsNews() { if (!LIVE) return; const { data, error } = await sb.rpc("emgs_news"); emgsGot = error ? null : data || []; }
+function emgsNews() {
+  if (emgsGot) return emgsGot.map((e) => ({ ...e, from: e.from_pct, to: e.to_pct }));
+  return cache.notes.map((n) => { const m = EMGS_RE.exec(n.text || ""), s = m && n.created_by !== (me || {}).id && m[1] !== m[2] && raw("students", n.student_id); return s ? { student_id: s.id, sid: s.sid, name: s.name, from: +m[1], to: +m[2], status: m[3] || "", at: n.created_at } : null; }).filter(Boolean);
 }
 /* v1.7: EMGS আপডেট — দেখতে পারেন এমন যে কেউ; সার্ভারে নোটে নাম লেখা হয় */
 async function setEmgs(sid, pct, status) {
@@ -424,16 +433,19 @@ async function fetchAll(t) {
 }
 /* v1.18: সব তালিকা একসাথে চাওয়া হয় (আগে একটার পর একটা), আর Activity log আসে CRM খোলার পরে, পেছনে */
 let busy = 0;      // তথ্য আসার মাঝপথে পাতা আঁকা হয় না (নাহলে এক মুহূর্ত খালি CRM দেখায়)
-async function loadAll(uid, light, cat) { busy++; try { await loadLists(uid, light, cat); } finally { busy--; } if (!light) loadLogs(); }
+let dataAt = 0;    // হাতের তথ্য কোন সময়ের
+async function loadAll(uid, light, cat) { busy++; const t0 = Date.now(); try { await loadLists(uid, light, cat); dataAt = t0; } finally { busy--; } if (!light) loadLogs(); }
 async function loadLists(uid, light, cat) {
   const rest = TABLES.filter((t) => t !== "profiles" && t !== "activity");
   const cols = stuCols(), perms = loadPerms(cat), lists = Promise.all(rest.map((t) => (t === "students" ? cols.then(() => fetchAll(t)) : fetchAll(t))));
+  const news = loadEmgsNews().catch(() => {});
   perms.catch(() => {}); lists.catch(() => {});      // নিচে await-এ ধরা হয়; আগেই ব্যর্থ হলে browser যেন অভিযোগ না করে
   cache.profiles = await fetchAll("profiles");
   me = cache.profiles.find((p) => p.id === uid) || null;
   if (!me || !me.active) { const pending = me; me = null; await sb.auth.signOut(); throw new Error(pending ? "Your account is waiting for approval by the Admin." : "No profile found for this account."); }
   await perms;
   (await lists).forEach((rows, i) => (cache[rest[i]] = rows));
+  await news;
 }
 /* Activity log: CRM-এ শুধু শেষ ৫ দিন থাকে; পুরোনোগুলো Google Sheet-এর "CRM Activity log" ট্যাবে (update-v1.19) */
 const LOG_DAYS = 5, logCut = () => new Date(Date.now() - LOG_DAYS * 864e5).toISOString();
@@ -983,7 +995,7 @@ async function portalBulkOff(ids) {
   return n;
 }
 CRM.S = {
-  LIVE, LOG_DAYS, logsReady: () => logsReady, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, searchStudents, progressApplied, emgsInvoice, setFollowup, setFollowupOff, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
+  LIVE, get dataAt() { return dataAt; }, emgsNews, loadEmgsNews, isEmgsNote: (t) => EMGS_RE.test(t || ""), LOG_DAYS, logsReady: () => logsReady, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, searchStudents, progressApplied, emgsInvoice, setFollowup, setFollowupOff, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
   get me() { return me; },
   get recovery() { return recovery; }, set recovery(v) { recovery = v; }, get authError() { return authError; },
   rows: (t) => cache[t].filter((r) => visible(t, r)),

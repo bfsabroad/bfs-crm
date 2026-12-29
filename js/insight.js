@@ -34,7 +34,8 @@ CRM.reminders = () => {
 /* ---------- v1.9: সব notification — অন্যরা যা করলেন বা নতুন যা এলো (গত ৭ দিন), শুধু আমার সাথে জড়িত ---------- */
 const SEENK = () => "bfscrm-seen:" + S.me.id;
 CRM.seenAt = () => { let v = localStorage.getItem(SEENK()); if (!v) { v = new Date(Date.now() - 864e5).toISOString(); localStorage.setItem(SEENK(), v); } return v; };   // প্রথমবার: শুধু গত ২৪ ঘণ্টার খবর "নতুন"
-CRM.markSeen = () => localStorage.setItem(SEENK(), new Date().toISOString());
+/* v1.23.0: "দেখা হয়েছে" ধরা হয় হাতের তথ্য যে সময়ের, সেই পর্যন্ত। আগে এখনকার সময় ধরত, তাই মাঝের কয়েক মিনিটে আসা খবর নতুন হিসেবে দেখাত না */
+CRM.markSeen = () => { const t = new Date(S.dataAt || Date.now()).toISOString(), top = (CRM.updates()[0] || {}).at || "", old = CRM.seenAt(); localStorage.setItem(SEENK(), [t, top, old].sort().at(-1)); };
 CRM.updates = () => {
   const out = [], from = new Date(Date.now() - 7 * 864e5).toISOString(), upto = new Date(Date.now() + 36e5).toISOString(), me = S.me.id;
   const push = (group, icon, text, link, at) => { if (at && String(at) >= from && String(at) <= upto) out.push({ group, icon, text, link, at: String(at) }); };
@@ -43,10 +44,10 @@ CRM.updates = () => {
   const boss = S.can.assign();
   for (const s of S.rows("students")) {
     if (s.status === "new" && (s.counsellor_id === me || (s.team_ids || []).includes(me) || (boss && !s.counsellor_id)) && s.created_by !== me) push("New lead", "🆕", `নতুন lead: ${s.name} (${s.sid})${s.source ? " — " + s.source : ""}`, `#/student/${s.id}`, s.created_at);
-    if (mine(s) && s.emgs_hist) { const k = Object.keys(s.emgs_hist).sort(), last = k[k.length - 1], prev = k[k.length - 2];
-      if (last && prev && s.emgs_hist[last] !== s.emgs_hist[prev]) push("EMGS", "🛂", `${s.name}: EMGS ${s.emgs_hist[prev]}% → ${s.emgs_hist[last]}%`, `#/student/${s.id}/admission`, s.emgs_checked || last + "T11:40:00"); }
   }
-  for (const n of S.rows("notes")) if (n.created_by !== me && myStu(n.student_id)) {
+  /* v1.23.0: EMGS % বদলালে সবাই খবর পান, যাঁর student নয় তিনিও */
+  for (const e of S.emgsNews()) push("EMGS", "🛂", `${e.name} (${e.sid}): EMGS ${e.from}% → ${e.to}%${e.status ? " — " + e.status : ""}`, (S.can.students() || S.perm("students_view")) && S.get("students", e.student_id) ? `#/student/${e.student_id}/admission` : "#/reminders/updates", e.at);
+  for (const n of S.rows("notes")) if (n.created_by !== me && myStu(n.student_id) && !S.isEmgsNote(n.text)) {
     const st = stu(n.student_id);
     if (!n.created_by) push("Student", "🎓", `${st.name}: ${n.text}`, `#/student/${n.student_id}`, n.created_at);
     else if (n.type === "status") push("Status", "🔁", `${st.name}: ${n.text} — ${S.uname(n.created_by)}`, `#/student/${n.student_id}`, n.created_at);
