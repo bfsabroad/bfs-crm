@@ -6,7 +6,7 @@ const { esc, $, today, fmtD, money, sum, modal, toast, opts, rerender, stuLabel 
 const C = window.CRM_CONFIG || {};
 const ENT = {
   BFS: { name: "BRIGHT FUTURE BY SAM", tag: "Study Abroad & Career Consultancy", logo: "assets/inv-bfs.png" },
-  ICB: { name: "IELTS CENTRE BY SAM", tag: "IELTS Preparation & Test Support", logo: "assets/inv-icb.png" },
+  ICB: { name: "IELTS CENTRE BANGLADESH", tag: "IELTS Preparation & Test Support", logo: "assets/inv-icb.png" },
 };
 const ADDR = C.invoiceAddress || "House: 56, Gareeb-E-Newaz Avenue, Sector: 13, Uttara, Dhaka-1230, Bangladesh";
 const tk = (n) => "BDT " + (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

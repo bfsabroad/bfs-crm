@@ -245,7 +245,7 @@ const emgsPaid = (s) => {
 };
 const isMalay = (s) => s.pref_country === "Malaysia" || cache.applications.some((a) => a.student_id === s.id && a.country === "Malaysia") || cache.visas.some((v) => v.student_id === s.id && v.country === "Malaysia");
 async function emgsCheck(list) {
-  /* v1.3: Supabase নিজেই EMGS-এর পেজে খোঁজে (প্রতিদিন সকাল ৮টায় সবার, আর এই বোতামে এখনই) — Google Script লাগে না */
+  /* v1.3: Supabase নিজেই EMGS-এর পেজে খোঁজে (প্রতিদিন সকাল ১১:৪০-এ সবার, আর এই বোতামে এখনই) — Google Script লাগে না */
   if (LIVE) {
     list = list.filter((s) => s.passport_no).slice(0, 25);
     if (!list.length) throw new Error("No passport number to check");
@@ -408,10 +408,11 @@ function loadScript(src) { return new Promise((res, rej) => { const s = document
 let STU_COLS = "*";
 async function stuCols() { try { const { data, error } = await sb.rpc("student_columns"); if (!error && Array.isArray(data) && data.length) STU_COLS = data.join(","); } catch (e) {} return STU_COLS; }
 async function fetchAll(t) {
-  const out = [], max = t === "activity" ? 1000 : 1e9, cols = t === "students" ? STU_COLS : "*";
+  const out = [], cols = t === "students" ? STU_COLS : "*";
   const nums = t === "students" && STU_COLS !== "*" ? sb.rpc("my_student_contacts").then((r) => r) : null;   // নাম্বারের তালিকা একই সাথে আসে
-  for (let from = 0; out.length < max; from += 1000) {
-    const { data, error } = await sb.from(t).select(cols).order("created_at", { ascending: t !== "activity" }).range(from, from + 999);
+  for (let from = 0; ; from += 1000) {
+    let q = sb.from(t).select(cols); if (t === "activity") q = q.gte("created_at", logCut());
+    const { data, error } = await q.order("created_at", { ascending: t !== "activity" }).range(from, from + 999);
     if (error) { if (!OPTIONAL.includes(t)) console.warn(t, error.message); break; }
     out.push(...data); if (data.length < 1000) break;
   }
@@ -434,12 +435,13 @@ async function loadLists(uid, light, cat) {
   await perms;
   (await lists).forEach((rows, i) => (cache[rest[i]] = rows));
 }
-/* Activity log (সবচেয়ে বড় তালিকা): CRM খোলার পরে পেছনে আসে */
+/* Activity log: CRM-এ শুধু শেষ ৫ দিন থাকে; পুরোনোগুলো Google Sheet-এর "CRM Activity log" ট্যাবে (update-v1.19) */
+const LOG_DAYS = 5, logCut = () => new Date(Date.now() - LOG_DAYS * 864e5).toISOString();
 let logsReady = !LIVE;
 async function loadLogs() {
   if (!LIVE || !me || !perm("logs")) return;
   const who = me.id, got = await fetchAll("activity").catch(() => null); if (!got || !me || me.id !== who) return;
-  const ids = new Set(got.map((r) => r.id)); cache.activity = [...got, ...cache.activity.filter((r) => !ids.has(r.id))];
+  const ids = new Set(got.map((r) => r.id)); cache.activity = [...got, ...cache.activity.filter((r) => !ids.has(r.id) && r.created_at >= logCut())];
   logsReady = true;
   if (!busy && /^#\/(settings\/log|team)/.test(location.hash) && !document.querySelector(".modal-bg") && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName)) window.dispatchEvent(new Event("crm:render"));
 }
@@ -503,7 +505,8 @@ async function init() {
     return;
   }
   TABLES.forEach((t) => { const v = localStorage.getItem(LS + t); if (v) cache[t] = JSON.parse(v); });
-  if (!cache.profiles.length) { seed(); TABLES.forEach(save); }      // website থেকে আগে lead এসে থাকলে সেগুলো থেকে যায়
+  if (!cache.profiles.length) { seed(); TABLES.forEach(save); }
+  cache.activity = cache.activity.filter((r) => String(r.created_at) >= logCut());      // website থেকে আগে lead এসে থাকলে সেগুলো থেকে যায়
   /* website বা অন্য ট্যাব থেকে ডেটা বদলালে এই ট্যাবেও সাথে সাথে আসে */
   window.addEventListener("storage", (e) => { const t = e.key && e.key.startsWith(LS) ? e.key.slice(LS.length) : ""; if (TABLES.includes(t) && e.newValue) { cache[t] = JSON.parse(e.newValue); window.dispatchEvent(new Event("crm:render")); } });
   await loadPerms();
@@ -980,7 +983,7 @@ async function portalBulkOff(ids) {
   return n;
 }
 CRM.S = {
-  LIVE, logsReady: () => logsReady, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, searchStudents, progressApplied, emgsInvoice, setFollowup, setFollowupOff, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
+  LIVE, LOG_DAYS, logsReady: () => logsReady, kickCheck, get kicked() { return kicked; }, set kicked(v) { kicked = v; }, lookupSid, searchStudents, progressApplied, emgsInvoice, setFollowup, setFollowupOff, assetUpload, assetOpen, emgsDays, claimSession, sessionAlive, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, setEmgs, add, set, del, log, putFile, fileUrl,
   get me() { return me; },
   get recovery() { return recovery; }, set recovery(v) { recovery = v; }, get authError() { return authError; },
   rows: (t) => cache[t].filter((r) => visible(t, r)),

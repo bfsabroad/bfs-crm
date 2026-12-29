@@ -88,13 +88,14 @@ function forgotPw() {
 function shell() {
   const me = S.me;
   app.innerHTML = `<div class="shell"><aside class="side"><div class="brand"><img src="assets/bfs-logo-white.png" alt=""><div><b>${esc(C.orgName || "BFS")}</b><small>CRM</small></div></div>
-      <nav id="nav"></nav><div class="foot">${S.LIVE ? "Live · secured by role" : "Demo mode"}<br>v1.2 · Nov 2026</div></aside>
+      <nav id="nav"></nav><div class="foot">${S.LIVE ? "Live · secured by role" : "Demo mode"}<br>${CRM.versionTag ? CRM.versionTag() : ""}</div></aside>
     <div class="main">${S.LIVE ? "" : '<div class="demo-bar">DEMO MODE — sample data saved only in this browser. See SETUP-GUIDE.txt to connect the real database.</div>'}
       <header class="top"><button class="burger" id="burger" aria-label="Menu">${ic("menu")}</button>
         ${S.can.students() || S.perm("students_view") || S.can.finance() ? `<div class="gsearch">${ic("search")}<input id="gs" placeholder="Search student by name, phone, ID…" autocomplete="off"><div class="gres" id="gres" hidden></div></div>` : ""}
         <div class="top-r">${S.LIVE ? `<button class="btn btn-line sm" id="sync" title="Load the latest data">↻ Refresh</button>` : ""}<a class="bell" href="#/reminders" aria-label="Reminders">${ic("bell")}<i id="bellN" hidden></i></a>
           <a class="who" href="#/settings/account">${av(me.name, "", me.photo)}<span><b>${esc(me.name)}</b><small>${esc(S.ROLES[me.role] || me.role)}</small></span></a><button class="btn btn-line sm" id="out" title="Log out">${ic("out")}</button></div></header>
       <div id="alerts"></div><main class="page" id="page"></main></div></div>`;
+  if ($("#verB")) $("#verB").onclick = () => { document.body.classList.remove("nav-open"); CRM.showVersions(); };
   $("#burger").onclick = () => document.body.classList.toggle("nav-open");
   $("#out").onclick = async () => { S.log("logout", "user", me.id, ""); await S.logout(); loginView(); };
   const sync = $("#sync"); if (sync) sync.onclick = async () => { sync.disabled = true; try { await S.reload(); render(); toast("Up to date", "ok"); } catch (ex) { toast(ex.message, "bad"); } sync.disabled = false; };
@@ -154,7 +155,7 @@ function render() {
   old.replaceWith(page);
   try { CRM.views[route](page, args); addGuide(page, route, args); }
   catch (ex) { console.error(ex); page.innerHTML = `<div class="empty">Something went wrong on this page: ${esc(ex.message)}</div>`; }
-  /* v1.3: CRM খোলার সময় আর EMGS চেক হয় না (CRM ধীর হতো) — Supabase প্রতিদিন সকাল ৮টায় নিজেই আনে; EMGS পেজের ↻ চাপলে এখনই */
+  /* v1.3: CRM খোলার সময় আর EMGS চেক হয় না (CRM ধীর হতো) — Supabase প্রতিদিন সকাল ১১:৪০-এ নিজেই আনে; EMGS পেজের ↻ চাপলে এখনই */
 
 }
 /* v1.9: নতুন খবর এলে ঘণ্টার সংখ্যা বদলায়, আর browser alert চালু থাকলে phone/computer-এ notification যায় */
